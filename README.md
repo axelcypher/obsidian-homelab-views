@@ -4,7 +4,7 @@
 > It is not published in the Obsidian community plugin directory.
 
 Renders the frontmatter of my homelab docs as readable cards, tables and a weekly
-schedule – without Dataview or Bases. It reads three frontmatter keys:
+schedule – without Dataview or Bases. It reads five frontmatter keys:
 
 - **`backup`** – backup blocks, schema 1 (vault note
   `homelab-docs/projects/backup-ui/Frontmatter für Backups.md`)
@@ -14,6 +14,8 @@ schedule – without Dataview or Bases. It reads three frontmatter keys:
   `homelab-docs/projects/homelab-views/Frontmatter für geplante Aufgaben.md`)
 - **`app`** – the profile of an app ("App-Steckbrief"), schema 1, defined by this plugin (vault note
   `homelab-docs/projects/homelab-views/Frontmatter für App-Steckbriefe.md`)
+- **`energy`** – devices of the energy system (inverters, batteries, meters, wallboxes) and their
+  gateways, schema 1 (vault note `homelab-docs/projects/homelab-views/Frontmatter für Energiegeräte.md`)
 
 All schemas are implemented strictly, including their validation: unknown fields, missing
 required fields, wrong types and invalid values are shown per block with the field path and the
@@ -22,7 +24,7 @@ notes. Folders named `_privat` or `_private` are never read. All UI text is Germ
 
 ## Note card
 
-Every note with `app`, `backup`, `network-flow` or `tasks` frontmatter shows a card view of its own data at the
+Every note with `app`, `energy`, `backup`, `network-flow` or `tasks` frontmatter shows a card view of its own data at the
 top (or bottom) of the note, in reading view and Live Preview:
 
 - **App profile** (`app`): what the app is for, platform (k3s, Docker, HA add-on, host) and status,
@@ -30,6 +32,15 @@ top (or bottom) of the note, in reading view and Live Preview:
   namespace, databases, data paths, the Vault paths it reads with their key names (a badge when the
   path belongs to another app), links, and a version table with the newest version and the update
   type (patch, minor, major) plus the date of the last check.
+- **Energy devices** (`energy`): one card per device under the heading “Energie” with the device count
+  and the site: kind (Wechselrichter, Hybrid-Wechselrichter, Batterie, Energiezähler, Wallbox, Gateway)
+  with an icon, vendor and model, a status badge unless `active`, the **address** taken from the
+  network-flow device of the same name (IP, subnet, link to its note when it lives elsewhere), serial
+  number and firmware (click to copy), ratings as chips (kW AC, kWp DC, phases, MPPT, kWh, cell
+  chemistry), `attached-to` in both directions (“Hängt an” / “Angeschlossen”), the register table and
+  the apps that read the device as links, and the access paths: protocol badge (Modbus TCP, Modbus RTU
+  over TCP, RS485, Speedwire, HTTP(S)), port, unit, function code, read or read-write, switched off,
+  date of the last read test, note, and an “öffnen” link for HTTP(S) when the address is known.
 
 - **Network:** machines and devices with their addresses (IP, subnet, guest interface, MAC –
   monospace, click to copy), host, cluster, **home subnet** (rule R1 of the vault note
@@ -159,6 +170,28 @@ path: homelab-docs/docs/apps
 ```
 ````
 
+### `homelab-energy`
+
+All energy devices as a table: device (vendor, model, `attached-to`), kind and status, site (only when
+there is more than one), ratings, access paths (protocol, port, unit), address from network-flow and the
+date of the last read test. Sortable.
+
+````markdown
+```homelab-energy
+site: pantheon            # one site or a list; default: all
+kind: [inverter, inverter-hybrid, battery]   # inverter, inverter-hybrid, battery, meter, wallbox, gateway, other
+status: active            # active, offline, retired, unknown
+path: homelab-docs/docs/edge
+```
+````
+
+Checks across notes: a device name occurs only once; `attached-to` names another energy device
+(warning otherwise); a device with a TCP/UDP access (Modbus TCP, Modbus RTU over TCP, Speedwire,
+HTTP(S), not switched off) needs a network-flow device or machine of the same name (warning otherwise).
+Per block: a port is required for TCP/UDP accesses and forbidden for `modbus-rtu`, `unit` is required
+for Modbus and forbidden otherwise, `function` must be a read function code (1–4); an unquoted serial
+number or `[[link]]` is reported; addresses and credentials get a hint where they belong instead.
+
 ### `homelab-card`
 
 The card view placed by hand, for the current note or another one:
@@ -166,7 +199,7 @@ The card view placed by hand, for the current note or another one:
 ````markdown
 ```homelab-card
 note: "[[vm-docker-01]]"   # default: this note
-show: [app, network, backup, tasks]   # default: all
+show: [app, energy, network, backup, tasks]   # default: all
 ```
 ````
 
@@ -214,7 +247,7 @@ variables only).
 ### Checking the vault
 
 `scripts/validate-vault.mjs` runs every frontmatter block of the vault (network-flow, backup, tasks,
-app) through the plugin's core and prints all issues. It needs `npm ci && npm test` in the plugin
+app, energy) through the plugin's core and prints all issues. It needs `npm ci && npm test` in the plugin
 checkout first (that builds `build/test/core.mjs`):
 
 ```bash

@@ -24,6 +24,19 @@ backup:
     source: {files: "10.30.0.5:/volume1/backup/database/fehler"}
     schedule: {weekdays: [sun], times: ["23:15"]}
     tz: Europe/Berlin
+energy:
+  - schema: 1
+    name: Fehler-WR
+    kind: solar
+    vendor: SMA
+    serial: 3000000009
+    site: beispielhof
+    status: active
+    ip: 192.168.50.99
+    attached-to: Unbekannt
+    protocols:
+      - {type: modbus-tcp, unit: 300, function: 6, user: admin}
+      - {type: https, port: 443, unit: 1}
 ---
 # Beispiel-Fehler
 

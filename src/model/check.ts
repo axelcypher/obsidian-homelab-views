@@ -218,3 +218,27 @@ export function blocksOf(value: unknown, key: string): { raw: unknown; field: st
 	if (Array.isArray(value)) return value.map((raw, index) => ({ raw, field: `${key}[${index}]`, index }));
 	return [{ raw: value, field: key, index: 0 }];
 }
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A version may be written as a number in YAML (`7.0`); keep the text the author meant. */
+export function versionText(c: Checker, obj: Raw, key: string, required = false): string | undefined {
+	const v = obj[key];
+	if (typeof v === "number") return String(v);
+	return c.str(obj, key, { required });
+}
+
+/** js-yaml reads an unquoted YYYY-MM-DD as a Date; accept it like the quoted text. */
+export function dateText(c: Checker, obj: Raw, key: string): string | undefined {
+	const v = obj[key];
+	if (v instanceof Date && !isNaN(v.getTime())) return v.toISOString().slice(0, 10);
+	const raw = c.str(obj, key);
+	if (raw === undefined) return undefined;
+	// A date that went through JSON (or a full timestamp) counts by its day.
+	const s = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z?$/.test(raw) ? raw.slice(0, 10) : raw;
+	if (!DATE.test(s)) {
+		c.error(key, `${show(s)}: erwartet ein Datum JJJJ-MM-TT`);
+		return undefined;
+	}
+	return s;
+}

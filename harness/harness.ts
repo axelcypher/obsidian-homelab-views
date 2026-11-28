@@ -1,7 +1,7 @@
 /**
  * Visual test harness: renders the plugin's views with the fixture notes in a
  * page that imitates Obsidian's reading view. Parameters:
- *   ?view=card-vm|card-app|card-pbs|card-firewall|card-switch|card-error|backups|schedule|network
+ *   ?view=card-vm|card-app|card-pbs|card-firewall|card-switch|card-error|card-energy|backups|schedule|network|energy
  *   &theme=light|dark   &now=2026-11-26T15:00:00+01:00
  */
 import { buildIndex, NoteRecord, noteRef } from "../src/core";
@@ -10,7 +10,8 @@ import { renderBackups } from "../src/render/backups";
 import { renderSchedule } from "../src/render/schedule";
 import { renderTasks } from "../src/render/tasks";
 import { renderNetwork } from "../src/render/network";
-import { backupsOptions, networkOptions, scheduleOptions, tasksOptions } from "../src/render/options";
+import { renderEnergy } from "../src/render/energy";
+import { backupsOptions, energyOptions, networkOptions, scheduleOptions, tasksOptions } from "../src/render/options";
 import type { RenderEnv } from "../src/render/env";
 import { el } from "../src/render/dom";
 
@@ -45,6 +46,12 @@ const ICONS: Record<string, string> = {
 	boxes:
 		'<path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z"/><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z"/>',
 	workflow: '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+	zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+	sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+	"battery-charging": '<path d="M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2"/><path d="M6 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1"/><path d="m11 7-3 5h4l-3 5"/><line x1="22" x2="22" y1="11" y2="13"/>',
+	gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+	"plug-zap": '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/>',
+	router: '<rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6.01 18H6"/><path d="M10.01 18H10"/><path d="M15 10v4"/><path d="M17.84 7.17a4 4 0 0 0-5.66 0"/><path d="M20.66 4.34a8 8 0 0 0-11.31 0"/>',
 };
 
 const params = new URLSearchParams(location.search);
@@ -132,6 +139,7 @@ const cards: Record<string, string> = {
 	"card-game": "Beispiel-Gameserver.md",
 	"card-cluster": "Beispiel-Cluster.md",
 	"card-zigbee": "Beispiel-Zigbee.md",
+	"card-energy": "Beispiel-PV-Anlage.md",
 };
 
 if (cards[view]) card(cards[view]);
@@ -147,5 +155,7 @@ else if (view === "tasks")
 	block("Geplante Aufgaben", "homelab-tasks", (c) => renderTasks(c, index.tasks, env, tasksOptions(null).opts, {}));
 else if (view === "network")
 	block("Netzwerk", "homelab-network", (c) => renderNetwork(c, index.network, index, env, networkOptions(null).opts, {}));
+else if (view === "energy")
+	block("Energiegeräte", "homelab-energy", (c) => renderEnergy(c, index.energy, index, env, energyOptions(null).opts, {}));
 
 document.body.setAttribute("data-ready", "1");
