@@ -8,7 +8,7 @@
  * paths and databases, and links. Hostnames, ports and backups stay under
  * `network-flow` and `backup`.
  */
-import { Checker, Issue, Raw, blocksOf, isObject, show } from "./check";
+import { Checker, Issue, blocksOf, dateText, isObject, show, versionText } from "./check";
 
 export const APP_PLATFORMS = ["k3s", "docker", "ha-addon", "host"] as const;
 export type AppPlatform = (typeof APP_PLATFORMS)[number];
@@ -81,8 +81,6 @@ const APP_KEYS = [
 	"versions", "checked", "secrets", "storage", "databases", "links",
 ] as const;
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 /** Parses the value of the frontmatter key `app` (one object or a list of objects). */
 export function parseApps(value: unknown): ParsedApp[] {
 	return blocksOf(value, "app").map(({ raw, field, index }) => {
@@ -90,28 +88,6 @@ export function parseApps(value: unknown): ParsedApp[] {
 		const block = validateAppBlock(raw, new Checker(issues, field));
 		return { index, field, block, issues };
 	});
-}
-
-/** A version may be written as a number in YAML (`7.0`); keep the text the author meant. */
-function versionText(c: Checker, obj: Raw, key: string, required = false): string | undefined {
-	const v = obj[key];
-	if (typeof v === "number") return String(v);
-	return c.str(obj, key, { required });
-}
-
-/** js-yaml reads an unquoted YYYY-MM-DD as a Date; accept it like the quoted text. */
-function dateText(c: Checker, obj: Raw, key: string): string | undefined {
-	const v = obj[key];
-	if (v instanceof Date && !isNaN(v.getTime())) return v.toISOString().slice(0, 10);
-	const raw = c.str(obj, key);
-	if (raw === undefined) return undefined;
-	// A date that went through JSON (or a full timestamp) counts by its day.
-	const s = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z?$/.test(raw) ? raw.slice(0, 10) : raw;
-	if (!DATE.test(s)) {
-		c.error(key, `${show(s)}: erwartet ein Datum JJJJ-MM-TT`);
-		return undefined;
-	}
-	return s;
 }
 
 export function validateAppBlock(raw: unknown, c: Checker): AppBlock {

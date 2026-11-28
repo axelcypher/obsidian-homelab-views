@@ -139,6 +139,48 @@ export const DB_ENGINE_LABEL: Record<string, string> = {
 	other: "andere",
 };
 
+export const ENERGY_KIND_LABEL: Record<string, string> = {
+	inverter: "Wechselrichter",
+	"inverter-hybrid": "Hybrid-Wechselrichter",
+	battery: "Batterie",
+	meter: "Energiezähler",
+	wallbox: "Wallbox",
+	gateway: "Gateway",
+	other: "Sonstiges",
+};
+
+export const ENERGY_KIND_ICON: Record<string, string> = {
+	inverter: "sun",
+	"inverter-hybrid": "sun",
+	battery: "battery-charging",
+	meter: "gauge",
+	wallbox: "plug-zap",
+	gateway: "router",
+	other: "zap",
+};
+
+export const ENERGY_STATUS_LABEL: Record<string, string> = {
+	active: "aktiv",
+	offline: "offline",
+	retired: "außer Betrieb",
+	unknown: "unklar",
+};
+
+export const ENERGY_PROTOCOL_LABEL: Record<string, string> = {
+	"modbus-tcp": "Modbus TCP",
+	"modbus-rtu-over-tcp": "Modbus RTU über TCP",
+	"modbus-rtu": "Modbus RTU (RS485)",
+	speedwire: "Speedwire",
+	http: "HTTP",
+	https: "HTTPS",
+	other: "anderer Zugang",
+};
+
+export const ENERGY_ACCESS_LABEL: Record<string, string> = {
+	read: "nur lesen",
+	"read-write": "lesen + schreiben",
+};
+
 export const ZIGBEE_ROLE_LABEL: Record<string, string> = {
 	coordinator: "Koordinator",
 	router: "Router",

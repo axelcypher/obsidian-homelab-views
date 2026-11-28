@@ -2,6 +2,7 @@
 import { APP_PLATFORMS, APP_STATUSES, AppPlatform } from "../model/app";
 import { BACKUP_SYSTEMS, BackupSystem } from "../model/backup";
 import { isObject } from "../model/check";
+import { ENERGY_KINDS, ENERGY_STATUSES, EnergyKind } from "../model/energy";
 import { ENTRIES } from "../model/network";
 import { TASK_KINDS, TASK_RUNNERS, TaskKind, TaskRunnerKind } from "../model/tasks";
 
@@ -46,12 +47,19 @@ export interface CardBlockOptions {
 	backup: boolean;
 	tasks: boolean;
 	app: boolean;
+	energy: boolean;
 }
 
 export interface AppsOptions extends CommonOptions {
 	platform?: AppPlatform[];
 	status?: string[];
 	updates: boolean;
+}
+
+export interface EnergyOptions extends CommonOptions {
+	site?: string[];
+	kind?: EnergyKind[];
+	status?: string[];
 }
 
 export interface Parsed<T> {
@@ -174,7 +182,7 @@ export function cardOptions(raw: unknown): Parsed<CardBlockOptions> {
 	const problems: string[] = [];
 	const o = asObject(raw, problems);
 	unknown(o, ["note", "show"], problems);
-	const show = strings(o.show, ["app", "network", "backup", "tasks"] as const, "show", problems);
+	const show = strings(o.show, ["app", "energy", "network", "backup", "tasks"] as const, "show", problems);
 	let note: string | undefined;
 	if (typeof o.note === "string") note = o.note.trim().replace(/^\[\[|\]\]$/g, "").split("|")[0];
 	// YAML reads an unquoted [[Note]] as a nested list
@@ -187,6 +195,7 @@ export function cardOptions(raw: unknown): Parsed<CardBlockOptions> {
 			backup: show ? show.includes("backup") : true,
 			tasks: show ? show.includes("tasks") : true,
 			app: show ? show.includes("app") : true,
+			energy: show ? show.includes("energy") : true,
 		},
 		problems,
 	};
@@ -201,6 +210,24 @@ export function appsOptions(raw: unknown): Parsed<AppsOptions> {
 			platform: strings(o.platform, APP_PLATFORMS, "platform", problems),
 			status: strings(o.status, APP_STATUSES, "status", problems),
 			updates: bool(o.updates, "updates", false, problems),
+			path: path(o.path, problems),
+		},
+		problems,
+	};
+}
+
+export function energyOptions(raw: unknown): Parsed<EnergyOptions> {
+	const problems: string[] = [];
+	const o = asObject(raw, problems);
+	unknown(o, ["site", "kind", "status", "path"], problems);
+	const sites = list(o.site)
+		.map((v) => String(v).trim())
+		.filter(Boolean);
+	return {
+		opts: {
+			site: sites.length ? sites : undefined,
+			kind: strings(o.kind, ENERGY_KINDS, "kind", problems),
+			status: strings(o.status, ENERGY_STATUSES, "status", problems),
 			path: path(o.path, problems),
 		},
 		problems,

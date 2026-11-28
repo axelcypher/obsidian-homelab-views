@@ -1,4 +1,4 @@
-// Prüft alle Frontmatter-Blöcke (network-flow, backup, tasks, app) im Vault mit dem Kern
+// Prüft alle Frontmatter-Blöcke (network-flow, backup, tasks, app, energy) im Vault mit dem Kern
 // des Plugins Homelab Views. Aufruf:
 //   HV_PLUGIN=<Pfad zum Checkout von obsidian-homelab-views> node validate_vault.mjs <vault-root oder homelab-docs/docs> [--overlaps]
 // Voraussetzung im Plugin-Checkout: npm ci && npm test (erzeugt build/test/core.mjs).
@@ -25,9 +25,9 @@ const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })
 walk(docs);
 const idx = core.buildIndex(recs);
 let issues = 0;
-for (const e of [...idx.backups, ...idx.network, ...(idx.tasks ?? []), ...(idx.apps ?? [])]) for (const i of e.issues) { issues++; console.log("ISSUE", e.note.path, i.field, i.message ?? ""); }
+for (const e of [...idx.backups, ...idx.network, ...(idx.tasks ?? []), ...(idx.apps ?? []), ...(idx.energy ?? [])]) for (const i of e.issues) { issues++; console.log("ISSUE", e.note.path, i.field, i.message ?? ""); }
 for (const i of (idx.issues ?? [])) { issues++; console.log("ISSUE", JSON.stringify(i)); }
-console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "issues", issues);
+console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "issues", issues);
 if (process.argv[3] === "--overlaps") {
   const blocks = [];
   for (const e of idx.tasks) { const b = e.block; if (b.schedule?.kind === "times" && b.tz) blocks.push({ key: e.key, id: b.id, notePath: e.note.path, type: "task", taskKind: b.kind, graceMs: b.durationMs, schedule: b.schedule, tz: b.tz }); }
