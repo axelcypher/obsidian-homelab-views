@@ -14,6 +14,8 @@ import { renderApps } from "./render/app";
 import { renderEnergy } from "./render/energy";
 import { renderNoteCard } from "./render/card";
 import { renderTasks } from "./render/tasks";
+import { renderTree } from "./render/tree";
+import { parseTree, splitTreeSource, treeOptions } from "./model/tree";
 
 const HOVER_SOURCE = "axlc-homelab-views";
 
@@ -23,7 +25,7 @@ const ICON_FALLBACK: Record<string, string> = {
 	"app-window": "app-window-mac",
 };
 
-export const BLOCKS = ["homelab-backups", "homelab-schedule", "homelab-tasks", "homelab-network", "homelab-card", "homelab-apps", "homelab-energy"] as const;
+export const BLOCKS = ["homelab-backups", "homelab-schedule", "homelab-tasks", "homelab-network", "homelab-card", "homelab-apps", "homelab-energy", "homelab-tree"] as const;
 type BlockKind = (typeof BLOCKS)[number];
 
 export default class HomelabViewsPlugin extends Plugin {
@@ -108,6 +110,10 @@ export default class HomelabViewsPlugin extends Plugin {
 		this.injector.refreshAll();
 	}
 
+	renderTreeBlock(source: string, container: HTMLElement, sourcePath: string, state: ViewState): void {
+		treeBlock(this, source, container, sourcePath, state);
+	}
+
 	/** Render environment for views shown in note `sourcePath`. */
 	env(sourcePath: string): RenderEnv {
 		const { workspace, metadataCache } = this.app;
@@ -150,6 +156,7 @@ export default class HomelabViewsPlugin extends Plugin {
 	}
 
 	renderBlock(kind: BlockKind, source: string, container: HTMLElement, sourcePath: string, state: ViewState): void {
+		if (kind === "homelab-tree") return this.renderTreeBlock(source, container, sourcePath, state);
 		let raw: unknown = null;
 		try {
 			raw = source.trim() ? parseYaml(source) : null;
@@ -230,6 +237,22 @@ export default class HomelabViewsPlugin extends Plugin {
 	}
 }
 
+/** `homelab-tree`: YAML options above `---`, the tree below; reads no frontmatter. */
+function treeBlock(plugin: HomelabViewsPlugin, source: string, container: HTMLElement, sourcePath: string, state: ViewState): void {
+	const { header, body, bodyLine } = splitTreeSource(source);
+	let raw: unknown = null;
+	try {
+		raw = header && header.trim() ? parseYaml(header) : null;
+	} catch (e) {
+		el(container, "div", { cls: "hv-root hv-notice is-error", text: `Die Optionen über --- sind kein gültiges YAML: ${(e as Error).message}` });
+		return;
+	}
+	const env = plugin.env(sourcePath);
+	const { opts, problems } = treeOptions(raw);
+	optionNotice(container, problems, env);
+	renderTree(container, parseTree(body, opts, bodyLine), opts, env, state);
+}
+
 /** One rendered code block; re-renders on frontmatter changes and once a minute. */
 class HomelabBlock extends MarkdownRenderChild {
 	private state: ViewState = {};
@@ -246,6 +269,8 @@ class HomelabBlock extends MarkdownRenderChild {
 
 	onload() {
 		this.render();
+		// A tree depends only on its own source; no refresh (keeps focus and scroll while reading).
+		if (this.kind === "homelab-tree") return;
 		this.registerEvent(this.plugin.store.on("changed", () => this.render()));
 		this.registerInterval(window.setInterval(() => this.render(), 60_000));
 	}

@@ -1,7 +1,7 @@
 /**
  * Visual test harness: renders the plugin's views with the fixture notes in a
  * page that imitates Obsidian's reading view. Parameters:
- *   ?view=card-vm|card-app|card-pbs|card-firewall|card-switch|card-error|card-energy|backups|schedule|network|energy
+ *   ?view=card-vm|card-app|card-pbs|card-firewall|card-switch|card-error|card-energy|backups|schedule|network|energy|tree|tree-error
  *   &theme=light|dark   &now=2026-11-26T15:00:00+01:00
  */
 import { buildIndex, NoteRecord, noteRef } from "../src/core";
@@ -14,8 +14,13 @@ import { renderEnergy } from "../src/render/energy";
 import { backupsOptions, energyOptions, networkOptions, scheduleOptions, tasksOptions } from "../src/render/options";
 import type { RenderEnv } from "../src/render/env";
 import { el } from "../src/render/dom";
+import { renderTree } from "../src/render/tree";
+import { parseTree, splitTreeSource, treeOptions } from "../src/model/tree";
+import { optionNotice } from "../src/render/common";
+import yaml from "js-yaml";
 
 declare const __RECORDS__: NoteRecord[];
+declare const __TREES__: { path: string; source: string }[];
 
 // Simplified Lucide icons (24×24, stroke), as Obsidian's setIcon would render them.
 const ICONS: Record<string, string> = {
@@ -52,6 +57,17 @@ const ICONS: Record<string, string> = {
 	gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
 	"plug-zap": '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/>',
 	router: '<rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6.01 18H6"/><path d="M10.01 18H10"/><path d="M15 10v4"/><path d="M17.84 7.17a4 4 0 0 0-5.66 0"/><path d="M20.66 4.34a8 8 0 0 0-11.31 0"/>',
+	folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+	"folder-open": '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+	"folder-tree":
+		'<path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M3 5a2 2 0 0 0 2 2h3"/><path d="M3 3v13a2 2 0 0 0 2 2h3"/>',
+	"chevron-down": '<path d="m6 9 6 6 6-6"/>',
+	"chevron-right": '<path d="m9 18 6-6-6-6"/>',
+	"chevrons-up-down": '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+	"chevrons-down-up": '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
+	eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+	bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+	monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
 };
 
 const params = new URLSearchParams(location.search);
@@ -87,7 +103,7 @@ const env: RenderEnv = {
 		parent.appendChild(svg);
 	},
 	copy: () => Promise.resolve(),
-	resolveName: () => undefined,
+	resolveName: (name) => (__RECORDS__.some((r) => r.path === `${name}.md`) ? noteRef(`${name}.md`) : undefined),
 };
 
 const index = buildIndex(__RECORDS__);
@@ -155,7 +171,23 @@ else if (view === "tasks")
 	block("Geplante Aufgaben", "homelab-tasks", (c) => renderTasks(c, index.tasks, env, tasksOptions(null).opts, {}));
 else if (view === "network")
 	block("Netzwerk", "homelab-network", (c) => renderNetwork(c, index.network, index, env, networkOptions(null).opts, {}));
-else if (view === "energy")
+else if (view === "tree" || view === "tree-error") {
+	const file = view === "tree" ? "Beispiel-Baum.md" : "Beispiel-Baum-Fehler.md";
+	header(file.replace(/\.md$/, ""), [["tags", "beispiel"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "p", { text: "Baumansicht aus dem Codeblock homelab-tree; Einrückung ergibt den Baum, #/@/! setzen Farbe, Leser und Badges." });
+	const params2 = new URLSearchParams(location.search);
+	for (const t of __TREES__.filter((t) => t.path === file)) {
+		const c = el(md, "div", "block-language-homelab-tree");
+		const { header: head, body, bodyLine } = splitTreeSource(t.source);
+		const { opts, problems } = treeOptions(head ? yaml.load(head) : null);
+		optionNotice(c, problems, env);
+		const state: Record<string, unknown> = {};
+		if (params2.get("reader")) state.reader = params2.get("reader");
+		if (params2.get("collapsed")) state.open = { "0": false };
+		renderTree(c, parseTree(body, opts, bodyLine), opts, env, state);
+	}
+} else if (view === "energy")
 	block("Energiegeräte", "homelab-energy", (c) => renderEnergy(c, index.energy, index, env, energyOptions(null).opts, {}));
 
 document.body.setAttribute("data-ready", "1");

@@ -4,7 +4,8 @@
 > It is not published in the Obsidian community plugin directory.
 
 Renders the frontmatter of my homelab docs as readable cards, tables and a weekly
-schedule – without Dataview or Bases. It reads five frontmatter keys:
+schedule – without Dataview or Bases – and draws tree and structure views (`homelab-tree`, see
+below). It reads five frontmatter keys:
 
 - **`backup`** – backup blocks, schema 1 (vault note
   `homelab-docs/projects/backup-ui/Frontmatter für Backups.md`)
@@ -191,6 +192,55 @@ HTTP(S), not switched off) needs a network-flow device or machine of the same na
 Per block: a port is required for TCP/UDP accesses and forbidden for `modbus-rtu`, `unit` is required
 for Modbus and forbidden otherwise, `function` must be a read function code (1–4); an unquoted serial
 number or `[[link]]` is reported; addresses and credentials get a hint where they belong instead.
+
+### `homelab-tree`
+
+A tree or structure view for the docs: folder and path layouts, Vault KV paths, hierarchies and "who
+reads what". It replaces ASCII trees and Mermaid flowcharts for trees. Unlike the other blocks it reads
+no frontmatter: options (YAML) come first, then a line `---`, then the tree as an indented list.
+
+````markdown
+```homelab-tree
+title: Zielbild Vault-KV            # optional heading of the card
+mono: true                          # names in monospace (paths, keys); default false
+open: 2                             # levels open at the start; default all
+readers: Wer liest mit              # heading of the @ chips in the legend (default)
+legend: true                        # false: no legend
+categories:                         # optional: colour, legend label and icon per area
+  kv:     { color: grau, label: "ein KV-Mount", icon: database }
+  server: { color: blau, label: "server/ – läuft auf Servern" }
+  agent:  { color: grün, label: "von Agents gepflegt", icon: bot }
+---
+apps | ein KV #kv
+  server/ | Docker, k3s, LXC, VM #server
+    <app>/
+      oauth | `CLIENT_ID`, `CLIENT_SECRET` @authentik
+      agent | von Agents gepflegt #agent @Claude @"Castellan auf helen"
+  + windows/ | läuft auf helen !geplant
+```
+````
+
+One line per node: `[- |+ ]Name [| Beschreibung] [#kategorie] [@leser] [!badge]`.
+
+- **Indentation** (spaces or tabs) makes the tree; several roots are fine. A list marker `- ` or `* `
+  is ignored, `+ ` starts the branch collapsed. Lines starting with `//` are comments.
+- **`| text`** – description, shown muted after the name.
+- **`#name`** – a category from `categories` or a colour (`red orange yellow green cyan blue purple
+  pink gray` or `rot orange gelb grün türkis blau lila pink grau`). The colour applies to the branch
+  below; the category icon only to the line that names it.
+- **`@name`** – reader badge (“liest mit”). The legend lists all readers with their count; clicking a
+  reader (in the legend or on a badge) highlights every node it reads and opens their branches.
+- **`!text`** – free badge, e.g. `!geplant`, `!"bisher kv/agents"`.
+- Values with spaces in quotes (`@"Castellan auf helen"`); `\#`, `\@`, `\!`, `\|` keep the
+  character. Tokens count only after a space and outside backticks, so `C#`, `user@host` and
+  `` `#x` `` stay text.
+- `` `code` `` and `[[links]]` (also `[[note|alias]]`) work in names and descriptions.
+
+Branches open and close by clicking the row or the icon; “aufklappen”/“zuklappen” in the head act on
+all. Folders without their own icon show an open or closed folder. Problems (unknown options, colours,
+an indentation between two levels, a line without a name, `#word` that is no category) appear in the
+card with the line number inside the block. `scripts/validate-vault.mjs` checks every `homelab-tree`
+block under `homelab-docs/` as well.
 
 ### `homelab-card`
 
