@@ -22,13 +22,20 @@ const records = fs
 		return { path: f, frontmatter: m ? yaml.load(m[1]) : null };
 	});
 
+// homelab-tree blocks of the fixtures (the tree block reads its own source, not the frontmatter).
+const trees = [];
+for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith(".md")).sort()) {
+	const text = fs.readFileSync(path.join(fixtures, f), "utf8");
+	for (const m of text.matchAll(/^```homelab-tree\r?\n([\s\S]*?)^```/gm)) trees.push({ path: f, source: m[1] });
+}
+
 await esbuild.build({
 	entryPoints: [path.join(here, "harness.ts")],
 	bundle: true,
 	format: "iife",
 	target: "es2020",
 	outfile: path.join(out, "harness.js"),
-	define: { __RECORDS__: JSON.stringify(records) },
+	define: { __RECORDS__: JSON.stringify(records), __TREES__: JSON.stringify(trees) },
 	logLevel: "warning",
 });
 
@@ -52,4 +59,4 @@ fs.writeFileSync(
 </html>
 `,
 );
-console.log(`harness: ${records.length} fixtures → ${path.relative(root, out)}/index.html`);
+console.log(`harness: ${records.length} fixtures, ${trees.length} trees → ${path.relative(root, out)}/index.html`);

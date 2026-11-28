@@ -1,9 +1,9 @@
 {
   "id": "axlc-homelab-views",
   "name": "Homelab Views",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "minAppVersion": "1.4.0",
-  "description": "Cards, tables and a weekly schedule from the app, energy, backup, tasks and network-flow frontmatter of the homelab docs.",
+  "description": "Cards, tables and a weekly schedule from the app, energy, backup, tasks and network-flow frontmatter of the homelab docs, plus collapsible tree views.",
   "author": "axelcypher",
   "authorUrl": "https://github.com/axelcypher",
   "isDesktopOnly": false
