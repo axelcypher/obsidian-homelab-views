@@ -6,6 +6,8 @@ export * from "./model/network";
 export * from "./model/tasks";
 export * from "./model/app";
 export * from "./model/energy";
+export * from "./model/ha";
+export * from "./model/ha-registry";
 export * from "./model/index";
 export * from "./model/tree";
 export * from "./schedule/time";

@@ -9,10 +9,14 @@ import { NO_CARD_ROLES, NetworkResource, ParsedResource, parseNetwork } from "./
 import { ParsedTask, TaskBlock, parseTasks } from "./tasks";
 import { ParsedApp, parseApps } from "./app";
 import { ParsedEnergy, needsAddress, parseEnergy } from "./energy";
+import { DOCUMENTED_DOMAINS, ParsedHa, automationNameProblems, domainOf, hasHelperName, haState, helperNameProblems, parseHa, parseHaName, scopeOf } from "./ha";
+import { ParsedHaRegistry, categoryStatus, findArea, findLabel, isRoom, parseHaRegistry, roomOfCategory } from "./ha-registry";
 
 export interface NoteRecord {
 	path: string;
 	frontmatter: Record<string, unknown> | null | undefined;
+	/** Headings of the note (text after the #), for links from `ha` entries; undefined = unknown */
+	headings?: string[];
 }
 
 export interface NoteRef {
@@ -52,19 +56,50 @@ export interface EnergyEntry extends ParsedEnergy {
 	key: string;
 }
 
+export interface HaEntry extends ParsedHa {
+	note: NoteRef;
+	key: string;
+	/** The heading of the note the entry links to (`section`, else `name`), when found */
+	heading?: string;
+	/** Other entries that name this one in `uses` (or use this blueprint) */
+	usedBy: HaEntry[];
+}
+
+export interface HaRegistryEntry extends ParsedHaRegistry {
+	note: NoteRef;
+	key: string;
+}
+
+export interface NoteData {
+	backups: BackupEntry[];
+	network: NetworkEntry[];
+	tasks: TaskEntry[];
+	apps: AppEntry[];
+	energy: EnergyEntry[];
+	ha: HaEntry[];
+	haRegistry?: HaRegistryEntry;
+}
+
 export interface HomelabIndex {
 	backups: BackupEntry[];
 	network: NetworkEntry[];
 	tasks: TaskEntry[];
 	apps: AppEntry[];
 	energy: EnergyEntry[];
+	ha: HaEntry[];
+	/** All `ha-registry` blocks (more than one is an error) */
+	haRegistries: HaRegistryEntry[];
+	/** The registry the `ha` entries are checked against (only when there is exactly one) */
+	haRegistry?: HaRegistryEntry;
+	/** `ha` entries by entity id (only ids that occur once) */
+	haByEntity: Map<string, HaEntry>;
 	/** Blocks by `id` (only ids that occur once) */
 	backupById: Map<string, BackupEntry>;
 	/** Resources by name (all kinds) */
 	networkByName: Map<string, NetworkEntry[]>;
 	/** Energy devices by name (only names that occur once) */
 	energyByName: Map<string, EnergyEntry>;
-	byNote: Map<string, { backups: BackupEntry[]; network: NetworkEntry[]; tasks: TaskEntry[]; apps: AppEntry[]; energy: EnergyEntry[] }>;
+	byNote: Map<string, NoteData>;
 }
 
 export const BACKUP_KEY = "backup";
@@ -72,6 +107,8 @@ export const NETWORK_KEY = "network-flow";
 export const TASKS_KEY = "tasks";
 export const APP_KEY = "app";
 export const ENERGY_KEY = "energy";
+export const HA_KEY = "ha";
+export const HA_REGISTRY_KEY = "ha-registry";
 
 export function noteRef(path: string): NoteRef {
 	const file = path.split("/").pop() ?? path;
@@ -92,7 +129,13 @@ export function inFolder(path: string, folder: string): boolean {
 export function hasHomelabData(fm: Record<string, unknown> | null | undefined): boolean {
 	return (
 		!!fm &&
-		(fm[BACKUP_KEY] !== undefined || fm[NETWORK_KEY] !== undefined || fm[TASKS_KEY] !== undefined || fm[APP_KEY] !== undefined || fm[ENERGY_KEY] !== undefined)
+		(fm[BACKUP_KEY] !== undefined ||
+			fm[NETWORK_KEY] !== undefined ||
+			fm[TASKS_KEY] !== undefined ||
+			fm[APP_KEY] !== undefined ||
+			fm[ENERGY_KEY] !== undefined ||
+			fm[HA_KEY] !== undefined ||
+			fm[HA_REGISTRY_KEY] !== undefined)
 	);
 }
 
@@ -103,6 +146,9 @@ export function buildIndex(records: NoteRecord[]): HomelabIndex {
 		tasks: [],
 		apps: [],
 		energy: [],
+		ha: [],
+		haRegistries: [],
+		haByEntity: new Map(),
 		backupById: new Map(),
 		networkByName: new Map(),
 		energyByName: new Map(),
@@ -110,6 +156,7 @@ export function buildIndex(records: NoteRecord[]): HomelabIndex {
 	};
 
 	const sorted = [...records].filter((r) => !isPrivatePath(r.path)).sort((a, b) => a.path.localeCompare(b.path));
+	const headingsOf = new Map<string, string[] | undefined>();
 	for (const rec of sorted) {
 		const fm = rec.frontmatter;
 		if (!hasHomelabData(fm) || !fm) continue;
@@ -141,12 +188,23 @@ export function buildIndex(records: NoteRecord[]): HomelabIndex {
 			note,
 			key: `${note.path}#e${p.index}`,
 		}));
+		const ha: HaEntry[] = parseHa(fm[HA_KEY]).map((p) => ({
+			...p,
+			note,
+			key: `${note.path}#h${p.index}`,
+			usedBy: [],
+		}));
+		const reg = parseHaRegistry(fm[HA_REGISTRY_KEY]);
+		const haRegistry: HaRegistryEntry | undefined = reg ? { ...reg, note, key: `${note.path}#hr` } : undefined;
 		index.backups.push(...backups);
 		index.network.push(...network);
 		index.tasks.push(...tasks);
 		index.apps.push(...apps);
 		index.energy.push(...energy);
-		index.byNote.set(note.path, { backups, network, tasks, apps, energy });
+		index.ha.push(...ha);
+		if (haRegistry) index.haRegistries.push(haRegistry);
+		index.byNote.set(note.path, { backups, network, tasks, apps, energy, ha, ...(haRegistry ? { haRegistry } : {}) });
+		if (ha.length) headingsOf.set(note.path, rec.headings);
 	}
 
 	checkBackupIds(index);
@@ -154,6 +212,7 @@ export function buildIndex(records: NoteRecord[]): HomelabIndex {
 	checkNetwork(index);
 	checkAppNames(index);
 	checkEnergy(index);
+	checkHa(index, headingsOf);
 	return index;
 }
 
@@ -333,6 +392,146 @@ function checkZigbee(index: HomelabIndex): void {
 		for (const e of list) issue(e, "name", `${e.res.name} gibt es am Koordinator ${e.res.coordinator} mehrfach, auch in ${others(list, e)}`);
 	for (const list of group((e) => (e.res.zigbeeRole === "coordinator" ? e.res.coordinator : undefined)))
 		for (const e of list) issue(e, "role", `${e.res.coordinator} hat mehr als einen Block mit role: coordinator, auch in ${others(list, e)}`);
+}
+
+/** Heading text as compared for links: without backticks, emphasis and escapes, spaces collapsed, lower case. */
+export function normalizeHeading(s: string): string {
+	return s
+		.replace(/\\(.)/g, "$1")
+		.replace(/[`*]/g, "")
+		.replace(/\s+/g, " ")
+		.trim()
+		.toLowerCase();
+}
+
+/**
+ * The heading of a note matching `text`, or undefined. Without an exact match a single heading
+ * that only adds a bracket counts too: „TTS/Broadcast abspielen (`script.tts_broadcast`)“.
+ */
+export function findHeading(headings: string[], text: string): string | undefined {
+	const t = normalizeHeading(text);
+	const exact = headings.find((h) => normalizeHeading(h) === t);
+	if (exact || !t) return exact;
+	const withBracket = headings.filter((h) => normalizeHeading(h).startsWith(`${t} (`));
+	return withBracket.length === 1 ? withBracket[0] : undefined;
+}
+
+/**
+ * `ha`: duplicates (entity, id per kind, blueprint path), the registry (exactly one; areas,
+ * categories, labels, „Raum vor Funktion“), the naming scheme, undocumented prerequisites
+ * (`uses`, `blueprint`) and the heading each entry links to.
+ */
+function checkHa(index: HomelabIndex, headingsOf: Map<string, string[] | undefined>): void {
+	if (index.haRegistries.length > 1) {
+		for (const r of index.haRegistries) {
+			const others = index.haRegistries.filter((o) => o !== r).map((o) => `„${o.note.name}“`).join(", ");
+			r.issues.push({ field: r.field, message: `nur eine Notiz darf ha-registry tragen, auch in ${others}; keine zählt`, severity: "error" });
+		}
+	} else if (index.haRegistries.length === 1) index.haRegistry = index.haRegistries[0];
+
+	// duplicates over all notes
+	const group = (key: (e: HaEntry) => string | undefined) => {
+		const map = new Map<string, HaEntry[]>();
+		for (const e of index.ha) {
+			const k = key(e);
+			if (k !== undefined) map.set(k, [...(map.get(k) ?? []), e]);
+		}
+		return map;
+	};
+	for (const [entity, list] of group((e) => e.block.entity)) {
+		if (list.length === 1) {
+			index.haByEntity.set(entity, list[0]);
+			continue;
+		}
+		for (const e of list) issue(e, "entity", `${entity} steht auch in ${list.filter((o) => o !== e).map(where).join(", ")}`);
+	}
+	for (const list of group((e) => (e.block.id && e.block.kind ? `${e.block.kind}\u0000${e.block.id}` : undefined)).values()) {
+		if (list.length < 2) continue;
+		for (const e of list) issue(e, "id", `${e.block.kind}-id ${e.block.id} steht auch in ${list.filter((o) => o !== e).map(where).join(", ")}`);
+	}
+	const blueprints = new Map<string, HaEntry>();
+	for (const [path, list] of group((e) => (e.block.kind === "blueprint" ? e.block.blueprint : undefined))) {
+		if (list.length === 1) blueprints.set(path, list[0]);
+		else for (const e of list) issue(e, "blueprint", `Blueprint ${path} ist mehrfach beschrieben, auch in ${list.filter((o) => o !== e).map(where).join(", ")}`);
+	}
+
+	// prerequisites and „Verwendet von“
+	for (const e of index.ha) {
+		e.block.uses?.forEach((u, i) => {
+			const target = index.haByEntity.get(u);
+			if (target && target !== e) target.usedBy.push(e);
+			else if (!target && DOCUMENTED_DOMAINS.includes(domainOf(u)) && !index.ha.some((o) => o.block.entity === u))
+				issue(e, `uses[${i}]`, `Voraussetzung ${u} ist nicht als ha-Eintrag dokumentiert`, "warning");
+		});
+		const bp = e.block.blueprint;
+		if (bp && e.block.kind !== "blueprint") {
+			const target = blueprints.get(bp);
+			if (target) target.usedBy.push(e);
+			else if (!index.ha.some((o) => o.block.kind === "blueprint" && o.block.blueprint === bp))
+				issue(e, "blueprint", `Blueprint ${bp} ist nicht als ha-Eintrag (kind: blueprint) dokumentiert`, "warning");
+		}
+	}
+
+	// headings the entries link to
+	for (const e of index.ha) {
+		const headings = headingsOf.get(e.note.path);
+		const text = e.block.section ?? e.block.name;
+		if (!text) continue;
+		// Headings unknown (outside Obsidian): link to section or name as written.
+		if (!headings) {
+			e.heading = text.trim();
+			continue;
+		}
+		e.heading = findHeading(headings, text);
+		if (!e.heading) issue(e, e.block.section ? "section" : "name", `keine Überschrift „${text.trim()}“ in der Notiz; der Link führt ins Leere (section setzen)`, "warning");
+	}
+
+	const reg = index.haRegistry?.block;
+	for (const e of index.ha) checkHaEntry(e, reg);
+}
+
+/** A warning about the live state of Home Assistant (see {@link Issue.deviation}). */
+function deviation(e: HaEntry, field: string, message: string): void {
+	e.issues.push({ field: field ? `${e.field}.${field}` : e.field, message, severity: "warning", deviation: true });
+}
+
+/** Naming scheme and registry checks of one entry (warnings). */
+function checkHaEntry(e: HaEntry, reg: HaRegistryEntry["block"] | undefined): void {
+	const b = e.block;
+	if (haState(b) === "orphaned") return; // only left in the entity registry; nothing to name or sort
+	const kind = b.kind;
+	if (kind === "automation" && !b.labels?.length) deviation(e, "labels", "Automation ohne Labels");
+	if (b.name && !b.legacyName) {
+		const problems = kind === "automation" ? automationNameProblems(b.name) : hasHelperName(kind) ? helperNameProblems(b.name) : [];
+		if (problems.length) deviation(e, "name", `Name weicht vom Schema ab: ${problems.join("; ")}`);
+	}
+	if (!reg) return;
+	const scope = scopeOf(kind);
+	const area = b.area ? findArea(reg, b.area) : undefined;
+	if (b.area && !area) issue(e, "area", `Bereich „${b.area}“ steht nicht in ha-registry`, "warning");
+	for (const [i, l] of (b.labels ?? []).entries()) if (!findLabel(reg, l)) issue(e, `labels[${i}]`, `Label „${l}“ steht nicht in ha-registry`, "warning");
+	if (!scope) return;
+	if (b.category) {
+		const status = categoryStatus(reg, scope, b.category);
+		if (status === "legacy") deviation(e, "category", `Altkategorie „${b.category}“, nicht neu verwenden`);
+		else if (status === "unknown") issue(e, "category", `Kategorie „${b.category}“ steht nicht unter ha-registry.categories.${scope}`, "warning");
+	}
+	// Raum vor Funktion: a room area takes its room category; a room category needs that room as area
+	const room = area && isRoom(reg, area, scope) ? area : undefined;
+	const catRoom = b.category ? roomOfCategory(reg, scope, b.category) : undefined;
+	if (room && b.category && categoryStatus(reg, scope, b.category) === "ok" && catRoom !== room)
+		deviation(e, "category", catRoom ? `Kategorie ${catRoom.name} passt nicht zum Bereich ${room.name}` : `Bereich ist der Raum ${room.name}: Kategorie ${room.name} statt „${b.category}“ (Raum vor Funktion)`);
+	else if (catRoom && !room) deviation(e, "area", b.area ? `Raum-Kategorie ${catRoom.name}, aber Bereich ${area?.name ?? b.area}` : `Raum-Kategorie ${catRoom.name} ohne Bereich`);
+	// the area comes first in automation names
+	if (kind === "automation" && b.name && !b.legacyName) {
+		const parts = parseHaName(b.name);
+		if (!parts) return;
+		const first = parts.trigger.path[0];
+		const firstArea = first ? findArea(reg, first) : undefined;
+		if (room && firstArea !== room) deviation(e, "name", first ? `Name beginnt mit „${first}“, nicht mit dem Bereich ${room.name}` : `Bereich ${room.name} fehlt vorn im Namen`);
+		else if (!room && firstArea && isRoom(reg, firstArea, scope) && firstArea !== area)
+			deviation(e, "name", `Name beginnt mit dem Raum ${firstArea.name}, Bereich ist ${area?.name ?? "leer"}`);
+	}
 }
 
 // ---------------------------------------------------------------------------

@@ -10,6 +10,8 @@ import {
 	TASKS_KEY,
 	APP_KEY,
 	ENERGY_KEY,
+	HA_KEY,
+	HA_REGISTRY_KEY,
 	NoteRecord,
 	buildIndex,
 	hasHomelabData,
@@ -36,13 +38,31 @@ export class HomelabStore extends Events {
 		super();
 	}
 
-	static signature(fm: Record<string, unknown> | null | undefined): string {
+	/** Homelab frontmatter of a note; for notes with `ha` also the headings (the entries link to them). */
+	static signature(fm: Record<string, unknown> | null | undefined, headings?: string[]): string {
 		if (!hasHomelabData(fm) || !fm) return "";
-		return JSON.stringify([fm[BACKUP_KEY] ?? null, fm[NETWORK_KEY] ?? null, fm[TASKS_KEY] ?? null, fm[APP_KEY] ?? null, fm[ENERGY_KEY] ?? null]);
+		return JSON.stringify([
+			fm[BACKUP_KEY] ?? null,
+			fm[NETWORK_KEY] ?? null,
+			fm[TASKS_KEY] ?? null,
+			fm[APP_KEY] ?? null,
+			fm[ENERGY_KEY] ?? null,
+			fm[HA_KEY] ?? null,
+			fm[HA_REGISTRY_KEY] ?? null,
+			fm[HA_KEY] !== undefined ? headings ?? null : null,
+		]);
 	}
 
 	frontmatter(file: TFile): Record<string, unknown> | undefined {
 		return this.app.metadataCache.getFileCache(file)?.frontmatter;
+	}
+
+	headings(file: TFile): string[] | undefined {
+		return this.app.metadataCache.getFileCache(file)?.headings?.map((h) => h.heading);
+	}
+
+	private sig(file: TFile): string {
+		return HomelabStore.signature(this.frontmatter(file), this.headings(file));
 	}
 
 	private records(folder: string): NoteRecord[] {
@@ -50,7 +70,7 @@ export class HomelabStore extends Events {
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			if (!inFolder(file.path, folder) || isPrivatePath(file.path)) continue;
 			const fm = this.frontmatter(file);
-			if (hasHomelabData(fm)) out.push({ path: file.path, frontmatter: fm });
+			if (hasHomelabData(fm)) out.push({ path: file.path, frontmatter: fm, ...(fm?.[HA_KEY] !== undefined ? { headings: this.headings(file) ?? [] } : {}) });
 		}
 		return out;
 	}
@@ -62,9 +82,9 @@ export class HomelabStore extends Events {
 		if (!idx) {
 			idx = buildIndex(this.records(folder));
 			this.cache.set(key, idx);
-			for (const e of [...idx.backups, ...idx.network, ...idx.tasks, ...idx.apps, ...idx.energy]) {
+			for (const e of [...idx.backups, ...idx.network, ...idx.tasks, ...idx.apps, ...idx.energy, ...idx.ha, ...idx.haRegistries]) {
 				const file = this.app.vault.getAbstractFileByPath(e.note.path);
-				if (file instanceof TFile) this.signatures.set(file.path, HomelabStore.signature(this.frontmatter(file)));
+				if (file instanceof TFile) this.signatures.set(file.path, this.sig(file));
 			}
 		}
 		return idx;
@@ -104,7 +124,7 @@ export class HomelabStore extends Events {
 	/** Called on metadata changes; returns true when homelab frontmatter of the file changed. */
 	fileChanged(file: TFile): boolean {
 		if (isPrivatePath(file.path)) return false;
-		const sig = HomelabStore.signature(this.frontmatter(file));
+		const sig = this.sig(file);
 		const before = this.signatures.get(file.path) ?? "";
 		if (sig === before) return false;
 		if (sig) this.signatures.set(file.path, sig);

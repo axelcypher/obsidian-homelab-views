@@ -2,8 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
+import { headingsOf } from "../harness/headings.mjs";
 
 export * as core from "../build/test/core.mjs";
+export { headingsOf };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -22,7 +24,7 @@ export function fixtureRecords() {
 		.map((f) => {
 			const text = fs.readFileSync(path.join(dir, f), "utf8");
 			const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-			return { path: f, frontmatter: m ? yaml.load(m[1]) : null };
+			return { path: f, frontmatter: m ? yaml.load(m[1]) : null, headings: headingsOf(text) };
 		});
 }
 

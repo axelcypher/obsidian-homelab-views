@@ -103,6 +103,7 @@ export function titleIsJob(b: BackupBlock): boolean {
 
 const BREAK_PATH = /(?<=[/])/;
 const BREAK_HOST = /(?<=[.])/;
+const BREAK_ENTITY = /(?<=[._])/;
 
 /** Horizontally scrolling wrapper; marks itself while scrolled so the sticky first column gets a shadow. */
 export function scrollWrap(parent: HTMLElement, cls = "hv-table-wrap"): HTMLElement {
@@ -117,14 +118,14 @@ export function copyable(
 	value: string,
 	env: RenderEnv,
 	cls = "",
-	breakAt?: "path" | "host",
+	breakAt?: "path" | "host" | "entity",
 ): HTMLElement {
 	const s = el(parent, "span", {
 		cls: `hv-copy hv-mono ${breakAt ? "is-breakable " : ""}${cls}`.trim(),
 		title: "Klicken zum Kopieren",
 		attr: { role: "button", tabindex: "0" },
 	});
-	if (breakAt) breakable(s, value, breakAt === "path" ? BREAK_PATH : BREAK_HOST);
+	if (breakAt) breakable(s, value, breakAt === "path" ? BREAK_PATH : breakAt === "entity" ? BREAK_ENTITY : BREAK_HOST);
 	else s.textContent = value;
 	let timer = 0;
 	const doCopy = (e: Event) => {

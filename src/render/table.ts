@@ -13,6 +13,13 @@ export interface Column<R> {
 	sort?: (row: R) => SortKey;
 }
 
+export interface TableGroup {
+	key: string;
+	label: string;
+	/** extra class of the group label (e.g. a colour) */
+	cls?: string;
+}
+
 export interface SortState {
 	key: string;
 	dir: 1 | -1;
@@ -24,12 +31,19 @@ export function sortableTable<R>(
 	columns: Column<R>[],
 	state: ViewState,
 	stateKey: string,
-	opts: { initial: SortState; rowClass?: (row: R) => string; tiebreak?: (row: R) => SortKey; tableClass?: string },
+	opts: {
+		initial: SortState;
+		rowClass?: (row: R) => string;
+		tiebreak?: (row: R) => SortKey;
+		tableClass?: string;
+		/** Rows in groups (one tbody each, sorted inside the group); a row may belong to several groups. */
+		groups?: { list: TableGroup[]; of: (row: R) => string[] };
+	},
 ): HTMLElement {
 	const wrap = scrollWrap(parent);
-	const table = el(wrap, "table", `hv-table has-sticky ${opts.tableClass ?? ""}`.trim());
+	const table = el(wrap, "table", `hv-table has-sticky${opts.groups ? " has-groups" : ""} ${opts.tableClass ?? ""}`.trim());
 	const headRow = el(el(table, "thead"), "tr");
-	const tbody = el(table, "tbody");
+	let tbodies: HTMLElement[] = [];
 	const current = (state[stateKey] as SortState | undefined) ?? opts.initial;
 
 	const headers = new Map<string, HTMLTableCellElement>();
@@ -74,10 +88,30 @@ export function sortableTable<R>(
 				return opts.tiebreak ? compareKeys(opts.tiebreak(a), opts.tiebreak(b)) : 0;
 			});
 		}
-		clear(tbody);
-		for (const row of sorted) {
-			const tr = el(tbody, "tr", opts.rowClass?.(row) ?? "");
-			for (const c of columns) c.render(el(tr, "td", c.cls ?? ""), row);
+		for (const t of tbodies) t.remove();
+		tbodies = [];
+		const addRows = (tbody: HTMLElement, list: R[]) => {
+			for (const row of list) {
+				const tr = el(tbody, "tr", opts.rowClass?.(row) ?? "");
+				for (const c of columns) c.render(el(tr, "td", c.cls ?? ""), row);
+			}
+		};
+		if (!opts.groups) {
+			const tbody = el(table, "tbody");
+			tbodies.push(tbody);
+			addRows(tbody, sorted);
+			return;
+		}
+		for (const g of opts.groups.list) {
+			const rows = sorted.filter((r) => opts.groups?.of(r).includes(g.key));
+			if (!rows.length) continue;
+			const tbody = el(table, "tbody", "hv-group");
+			tbodies.push(tbody);
+			const th = el(el(tbody, "tr", "hv-group-row"), "th", { attr: { colspan: String(columns.length), scope: "rowgroup" } });
+			const label = el(th, "div", `hv-group-label ${g.cls ?? ""}`.trim());
+			el(label, "span", { cls: "hv-group-name", text: g.label });
+			el(label, "span", { cls: "hv-group-count", text: String(rows.length) });
+			addRows(tbody, rows);
 		}
 	};
 	fill();
