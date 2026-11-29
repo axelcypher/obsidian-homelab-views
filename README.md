@@ -87,6 +87,16 @@ top (or bottom) of the note, in reading view and Live Preview:
   procedure or action) or **App-intern** (the app's own scheduler) – plus the kind (Neustart, Update,
   Aufräumen, …), schedule, next run, duration and the command.
 - Validation problems appear at the bottom of the affected card.
+- **Compact rows**: in the position *seitlich* and on phones, backups and tasks show as one line each
+  (badge, title, schedule, next run); a click opens the full card in place. Open rows stay open
+  when the card refreshes.
+- **Long secret lists** (more than 6 paths) start folded: one line “22 Pfade · 2 eigene, 20 von
+  anderen Apps”, a click shows all.
+
+**Position *seitlich*** (default): backups and tasks go as compact rows into the margin right of the
+readable text, like an infobox; app, energy, network and Home Assistant stay in the card on top. The
+column needs a margin of about 350 px (readable line length on, a wide pane, no
+`infobox` in the note); otherwise, and always on phones, the compact rows stay in the card on top.
 
 The automatic card can be switched off; a note that contains its own `homelab-card` block gets no
 automatic card.
@@ -435,6 +445,7 @@ The card view placed by hand, for the current note or another one:
 ```homelab-card
 note: "[[vm-docker-01]]"   # default: this note
 show: [app, energy, ha, network, backup, tasks]   # default: all
+compact: true   # backups and tasks as compact rows; default: only on phones
 ```
 ````
 
@@ -444,7 +455,7 @@ show: [app, energy, ha, network, backup, tasks]   # default: all
 |---|---|---|
 | Wurzelordner | `homelab-docs/docs` | Notes in this folder (with subfolders) make up the central views |
 | Kartenansicht in der Notiz | on | Automatic card view in notes with homelab frontmatter |
-| Position der Karten | oben | Below the properties, or at the end of the note |
+| Position der Karten | seitlich | *seitlich*: backups and tasks as compact rows beside the text (falls back to compact on top); *oben*: below the properties; *unten*: at the end of the note |
 | Zeitzone für die Anzeige | `Europe/Berlin` | IANA zone for next runs and the weekly schedule |
 
 Command: **Kartenansicht in Notizen ein- oder ausschalten**.

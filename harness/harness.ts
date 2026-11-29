@@ -6,7 +6,7 @@
  *   &theme=light|dark   &now=2026-11-26T15:00:00+01:00
  */
 import { buildIndex, NoteRecord, noteRef } from "../src/core";
-import { renderNoteCard } from "../src/render/card";
+import { CardOptions, renderNoteCard } from "../src/render/card";
 import { renderBackups } from "../src/render/backups";
 import { renderSchedule } from "../src/render/schedule";
 import { renderTasks } from "../src/render/tasks";
@@ -145,7 +145,7 @@ function header(title: string, props: [string, string][]) {
 	return head;
 }
 
-function card(path: string) {
+function card(path: string, opts: CardOptions = {}, side = false) {
 	const note = noteRef(path);
 	const data = index.byNote.get(path);
 	const head = header(note.name, [
@@ -154,10 +154,26 @@ function card(path: string) {
 		["tasks", `${data?.tasks.length ?? 0} Blöcke`],
 	]);
 	const host = el(head, "div", "hv-auto-card is-top");
-	if (data) renderNoteCard(host, { note, ...data }, index, env);
+	if (data) renderNoteCard(host, { note, ...data }, index, env, side ? { backup: false, tasks: false } : opts);
+	if (data && side) {
+		// As the injector does it: absolute in the header, right of the text column.
+		sizer.classList.add("hv-side-host");
+		const col = el(head, "div", "hv-auto-side");
+		col.style.left = `${sizer.getBoundingClientRect().width + 32}px`;
+		renderNoteCard(col, { note, ...data }, index, env, { app: false, energy: false, network: false, ha: false, compact: true });
+	}
 	const p = el(sizer, "div", "markdown-rendered");
 	el(p, "p", { text: "Erfundene Beispieldaten für die Homelab Views. Der Text der Notiz folgt unter der Karte." });
+	if (side) for (const t of NOTE_TEXT) el(p, t[0], { text: t[1] });
 }
+
+const NOTE_TEXT: ["h2" | "p", string][] = [
+	["h2", "Zweck"],
+	["p", "Docker-Host für die Beispiel-Stacks. Komodo deployt alle Stacks aus dem Repo, die Bind-Mounts liegen unter /srv/docker."],
+	["p", "Neustarts laufen aus dem Gast, damit die Dirty-Bitmap für die inkrementellen PBS-Sicherungen erhalten bleibt."],
+	["h2", "Wiederherstellung"],
+	["p", "Volle VM aus PBS zurückspielen, danach den letzten restic-Stand der Bind-Mounts darüberlegen. Datenbanken kommen aus den Dumps."],
+];
 
 function block(title: string, lang: string, render: (c: HTMLElement) => void) {
 	header(title, [["tags", "homelab, übersicht"]]);
@@ -185,6 +201,15 @@ const cards: Record<string, string> = {
 };
 
 if (cards[view]) card(cards[view]);
+else if (view === "card-vm-compact") card("Beispiel-VM.md", { compact: true });
+else if (view === "card-vm-open") {
+	card("Beispiel-VM.md", { compact: true });
+	page.querySelectorAll<HTMLDetailsElement>("details.hv-row")[1].open = true;
+} else if (view === "card-vm-side") card("Beispiel-VM.md", {}, true);
+else if (view === "card-sso" || view === "card-sso-open") {
+	card("Beispiel-SSO.md");
+	if (view === "card-sso-open") page.querySelectorAll<HTMLDetailsElement>("details.hv-fold").forEach((d) => (d.open = true));
+}
 else if (view === "backups")
 	block("Backup-Übersicht", "homelab-backups", (c) => renderBackups(c, index.backups, env, backupsOptions(null).opts, {}));
 else if (view === "backups-flat")

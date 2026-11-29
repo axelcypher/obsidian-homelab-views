@@ -39,6 +39,31 @@ function row(dl: HTMLElement, label: string): HTMLElement {
 	return el(r, "div", "hv-field-v");
 }
 
+/** Lists with more entries than this start folded (e.g. the many shared OAuth paths of the SSO app). */
+export const FOLD_AFTER = 6;
+
+/**
+ * Short lists stay as they are; longer ones go into a `<details>` that starts closed
+ * and shows a summary. Returns the element the list goes into.
+ */
+function collapsible(parent: HTMLElement, count: number, key: string, summary: string, env: RenderEnv): HTMLElement {
+	if (count <= FOLD_AFTER) return parent;
+	const d = el(parent, "details", "hv-fold");
+	d.setAttribute("data-hv-key", key);
+	const s = el(d, "summary", "hv-fold-sum");
+	icon(s, env, "chevron-right", "hv-icon hv-icon-xs hv-fold-chevron");
+	el(s, "span", { text: summary });
+	return el(d, "div", "hv-fold-body");
+}
+
+function secretsSummary(secrets: { from?: string }[]): string {
+	const shared = secrets.filter((s) => s.from).length;
+	const own = secrets.length - shared;
+	const parts = [plural(secrets.length, "Pfad", "Pfade")];
+	if (shared) parts.push(`${own} eigene, ${shared} von anderen Apps`);
+	return parts.join(" · ");
+}
+
 /** One app profile as a card (used in the note card). */
 export function appCard(parent: HTMLElement, e: AppEntry, env: RenderEnv): void {
 	const b = e.block;
@@ -74,7 +99,7 @@ export function appCard(parent: HTMLElement, e: AppEntry, env: RenderEnv): void 
 		}
 	}
 	if (b.secrets?.length) {
-		const v = el(row(dl, "Secrets"), "div", "hv-stack");
+		const v = el(collapsible(row(dl, "Secrets"), b.secrets.length, `secrets:${e.key}`, secretsSummary(b.secrets), env), "div", "hv-stack");
 		for (const s of b.secrets) {
 			const line = el(v, "div", "hv-app-line");
 			copyable(line, s.path, env);
