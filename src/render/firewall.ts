@@ -11,9 +11,9 @@ import { emptyState, icon, issueMarker, issuesView, problemsSection } from "./co
 import { plural } from "./labels";
 import { Column, TableGroup, sortableTable } from "./table";
 
-const STAGE_LABEL: Record<FwStage, string> = { floating: "Floating", group: "Gruppe", interface: "Interface" };
-const STAGE_ORDER: Record<FwStage, number> = { floating: 0, group: 1, interface: 2 };
-const ACTION_LABEL: Record<string, string> = { pass: "PASS", block: "BLOCK", reject: "REJECT" };
+const STAGE_LABEL: Record<FwStage, string> = { nat: "Port-Forward", floating: "Floating", group: "Gruppe", interface: "Interface" };
+const STAGE_ORDER: Record<FwStage, number> = { nat: 0, floating: 1, group: 2, interface: 3 };
+const ACTION_LABEL: Record<string, string> = { pass: "PASS", block: "BLOCK", reject: "REJECT", nat: "NAT" };
 
 interface Row {
 	rule: FwRule;
@@ -88,6 +88,7 @@ function endpointView(parent: HTMLElement, e: FwEndpoint | undefined, look: Look
 		const name = el(code, "span", { cls: `hv-mono hv-fw-op is-${op.kind}`, text: op.text });
 		const net = subnetOf(op, look);
 		if (op.kind === "ifnet") name.title = `Netz des Interfaces ${op.text}${net ? ` · ${net.network ?? net.name}` : ""}`;
+		else if (op.kind === "ifaddr") name.title = `Adresse des Interfaces ${op.text.replace(/-IP$/, "")}`;
 		else if (net) name.title = `${net.name}${net.network ? ` · ${net.network}` : ""}`;
 		if (op.kind === "ip") {
 			const k = look.byIp.get(op.text);
@@ -117,6 +118,11 @@ function routeView(parent: HTMLElement, r: FwRule, look: Lookup, env: RenderEnv)
 	const dst = el(box, "div", "hv-fw-dst");
 	el(dst, "span", { cls: "hv-fw-arrow", text: "→", attr: { "aria-label": "nach" } });
 	endpointView(dst, r.destination, look, env);
+	if (r.redirect) {
+		const rdr = el(box, "div", { cls: "hv-fw-dst hv-fw-rdr", title: "Port-Forward: weiter an" });
+		el(rdr, "span", { cls: "hv-fw-arrow", text: "⇒", attr: { "aria-label": "weiter an" } });
+		endpointView(rdr, r.redirect, look, env);
+	}
 	if (r.gateway) {
 		const via = el(box, "div", { cls: "hv-fw-via", title: "Policy-Routing über dieses Gateway" });
 		txt(via, "über ");
@@ -141,6 +147,7 @@ function actionView(parent: HTMLElement, r: FwRule): void {
 	el(box, "span", { cls: "hv-mono hv-fw-proto", text: protoText(r) });
 	if (r.disabled) el(box, "span", { cls: "hv-badge hv-fw-off", text: "aus", title: "Regel ist abgeschaltet" });
 	if (r.log) el(box, "span", { cls: "hv-badge hv-fw-flag", text: "Log", title: "Treffer werden protokolliert" });
+	if (r.reflection) el(box, "span", { cls: "hv-badge hv-fw-flag", text: "Reflexion", title: "NAT-Reflexion an" });
 }
 
 function protoText(r: FwRule): string {
@@ -188,7 +195,7 @@ function columns(look: Lookup, env: RenderEnv, show: { iface: boolean; note: boo
 			sort: (r) => [STAGE_ORDER[r.stage], ifaceSortKey(r.rule, r.stage), r.rule.seq ?? 1e9],
 		});
 	cols.push(
-		{ key: "action", label: "Aktion", cls: "hv-fw-col-action", render: (td, r) => actionView(td, r.rule), sort: (r) => [r.rule.action ?? "", r.rule.protocol ?? "", r.rule.seq ?? 1e9] },
+		{ key: "action", label: "Aktion", cls: "hv-fw-col-action", render: (td, r) => actionView(td, r.rule), sort: (r) => [r.rule.action ?? "-", r.rule.protocol ?? "-", r.rule.seq ?? 1e9] },
 		{
 			key: "route",
 			label: "Quelle → Ziel",
@@ -314,12 +321,15 @@ function groupsOf(opts: FwOptions, rows: Row[]): { list: TableGroup[]; of: (r: R
 			of: (r) => (r.rule.allInterfaces ? ["*"] : r.rule.interfaces),
 		};
 	// stage: Floating, then the groups, then each interface
-	const list: TableGroup[] = [{ key: "floating", label: "Floating", cls: "is-floating" }];
+	const list: TableGroup[] = [
+		{ key: "nat", label: "Port-Forwards (NAT)", cls: "is-nat" },
+		{ key: "floating", label: "Floating", cls: "is-floating" },
+	];
 	for (const g of opts.groups) list.push({ key: `group:${g}`, label: `${g} (Gruppe)`, cls: "is-group" });
-	for (const i of ifaces) if (i !== "*" && !opts.groups.includes(i)) list.push({ key: `iface:${i}`, label: i });
+	for (const i of ifaces) if (i !== "*" && !opts.groups.includes(i) && rows.some((r) => r.stage === "interface" && r.rule.interfaces[0] === i)) list.push({ key: `iface:${i}`, label: i });
 	return {
 		list,
-		of: (r) => (r.stage === "floating" ? ["floating"] : r.stage === "group" ? [`group:${r.rule.interfaces[0]}`] : [`iface:${r.rule.interfaces[0]}`]),
+		of: (r) => (r.stage === "nat" || r.stage === "floating" ? [r.stage] : r.stage === "group" ? [`group:${r.rule.interfaces[0]}`] : [`iface:${r.rule.interfaces[0]}`]),
 	};
 }
 

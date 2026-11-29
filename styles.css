@@ -1543,11 +1543,13 @@ input.hv-invalid { border-color: var(--text-error) !important; }
 .hv-root .hv-fw-act.is-pass { --hv-c: var(--color-green); --hv-c-rgb: var(--color-green-rgb); background: var(--hv-tint); color: var(--hv-ink); }
 .hv-root .hv-fw-act.is-block { --hv-c: var(--color-red); --hv-c-rgb: var(--color-red-rgb); background: var(--hv-tint); color: var(--hv-ink); }
 .hv-root .hv-fw-act.is-reject { --hv-c: var(--color-orange); --hv-c-rgb: var(--color-orange-rgb); background: var(--hv-tint); color: var(--hv-ink); }
+.hv-root .hv-fw-act.is-nat { --hv-c: var(--color-purple); --hv-c-rgb: var(--color-purple-rgb); background: var(--hv-tint); color: var(--hv-ink); }
 .hv-root .hv-fw-off { background: transparent; border: 1px dashed var(--hv-border-strong); padding: 0 6px; }
 .hv-root .hv-fw-flag { background: transparent; border: 1px solid var(--hv-border); padding: 0 6px; }
 .hv-root button.hv-fw-act-chip.is-pass { --hv-c: var(--color-green); --hv-c-rgb: var(--color-green-rgb); }
 .hv-root button.hv-fw-act-chip.is-block { --hv-c: var(--color-red); --hv-c-rgb: var(--color-red-rgb); }
 .hv-root button.hv-fw-act-chip.is-reject { --hv-c: var(--color-orange); --hv-c-rgb: var(--color-orange-rgb); }
+.hv-root button.hv-fw-act-chip.is-nat { --hv-c: var(--color-purple); --hv-c-rgb: var(--color-purple-rgb); }
 .hv-root button.hv-fw-act-chip[aria-pressed="true"] { --hv-tint: rgba(var(--hv-c-rgb), 0.12); background: var(--hv-tint); border-color: rgba(var(--hv-c-rgb), 0.35); }
 
 .hv-root .hv-fw-route { display: flex; flex-direction: column; gap: 2px; }

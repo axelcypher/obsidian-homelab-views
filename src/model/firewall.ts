@@ -12,9 +12,11 @@
  *     LANcarbon,LANlithium 11 | UDP | PASS | any > 224.0.0.251:5353 @mDNS | Cast-Erkennung
  *     127 | TCP | PASS | Firewall > 10.8.0.15:25565 @GAME | alter Weg !aus
  *     LANcarbon 111 | ANY | PASS | any > !net_local via WAN_PPPOE @INTERNET !log
+ *     650 | TCP | NAT | any > WAN-IP:tcp_minecraft => svc_minecraft @JAVA
  *
  * Per line: `[Interfaces] Seq | Proto | Aktion | Quelle > Ziel[:Port] [via Gateway] [@ZWECK] [| Notiz]`
- * plus markers `!aus`, `!log`, `!v6`, `!v46`. Interfaces are separated by commas, `*` stands for
+ * plus markers `!aus`, `!log`, `!v6`, `!v46`. Port forwards use the action `NAT` and name the
+ * target after `=>` (`=> svc_minecraft[:Port]`, marker `!reflexion`); `WAN-IP` is the interface address. Interfaces are separated by commas, `*` stands for
  * a floating rule without interface; without interfaces the line uses `interface:` from the options.
  * Quelle/Ziel: `any`, `Firewall`, an interface name (its net, e.g. `LANfluorite`), an alias, an
  * address or a network, several separated by commas, `!` in front negates. Lines starting with
@@ -24,7 +26,8 @@ import { Issue, isObject, show, typeName } from "./check";
 import { isCidr, isIPv4, isIPv6 } from "./ip";
 import { TreeSource, splitTreeSource } from "./tree";
 
-export const FW_ACTIONS = ["pass", "block", "reject"] as const;
+/** `nat`: port forward (destination NAT), needs `=> Umleitung` */
+export const FW_ACTIONS = ["pass", "block", "reject", "nat"] as const;
 export type FwAction = (typeof FW_ACTIONS)[number];
 
 export const FW_PROTOCOLS = ["any", "tcp", "udp", "tcp/udp", "icmp", "icmpv6", "igmp", "esp", "ah", "gre", "ospf", "pim", "carp", "pfsync"] as const;
@@ -32,7 +35,8 @@ export type FwProtocol = (typeof FW_PROTOCOLS)[number];
 
 export type FwIpVersion = "v4" | "v6" | "v46";
 
-export type FwStage = "floating" | "group" | "interface";
+/** `nat` (port forwards) is evaluated before the filter stages */
+export type FwStage = "nat" | "floating" | "group" | "interface";
 
 /** Well-known service names OPNsense stores for ports, with their number. */
 export const FW_SERVICES: Record<string, number> = {
@@ -52,7 +56,8 @@ export const FW_SERVICES: Record<string, number> = {
 	postgresql: 5432,
 };
 
-export type FwOperandKind = "any" | "self" | "ip" | "cidr" | "ifnet" | "alias";
+/** `ifaddr`: address of an interface (`WAN-IP`), `ifnet`: its net (`LANfluorite`) */
+export type FwOperandKind = "any" | "self" | "ip" | "cidr" | "ifnet" | "ifaddr" | "alias";
 
 export interface FwOperand {
 	text: string;
@@ -88,6 +93,10 @@ export interface FwRule {
 	source?: FwEndpoint;
 	destination?: FwEndpoint;
 	gateway?: string;
+	/** NAT: where the port forward sends the traffic (`=> svc_minecraft:tcp_minecraft`) */
+	redirect?: FwEndpoint;
+	/** NAT: NAT reflection on (`!reflexion`) */
+	reflection: boolean;
 	purpose?: string;
 	note?: string;
 	disabled: boolean;
@@ -129,7 +138,8 @@ const VIEW_ONLY = ["path", "touches", "action"];
 const IFACE_RE = /^[A-Za-z][A-Za-z0-9_.-]*$/;
 const NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
 const IFNET_RE = /^(?:LAN|WLAN|WG|VPN)[a-z][A-Za-z0-9_]*$|^(?:WAN|MGMT|LAN)$/;
-const FLAG_RE = /^!(aus|off|log|v4|v6|v46)$/i;
+const FLAG_RE = /^!(aus|off|log|v4|v6|v46|reflexion|reflection)$/i;
+const IFADDR_RE = /^(?:(?:LAN|WLAN|WG|VPN)[a-z][A-Za-z0-9_]*|WAN|MGMT|LAN)-IP$/;
 
 function textList(v: unknown, name: string, problems: string[]): string[] | undefined {
 	if (v === undefined || v === null) return undefined;
@@ -233,6 +243,7 @@ export function fwOperand(s: string): FwOperand | undefined {
 	if (isCidr(t)) return { text: t, kind: "cidr" };
 	if (isIPv4(t) || isIPv6(t)) return { text: t, kind: "ip" };
 	if (IFNET_RE.test(t)) return { text: t, kind: "ifnet" };
+	if (IFADDR_RE.test(t)) return { text: t, kind: "ifaddr" };
 	if (NAME_RE.test(t)) return { text: t, kind: "alias" };
 	return undefined;
 }
@@ -302,7 +313,7 @@ export function parseFirewallLine(raw: string, line: number, defaults: string[] 
 	const field = `Zeile ${line}`;
 	const err = (message: string) => issues.push({ field, message, severity: "error" });
 	const warn = (message: string) => issues.push({ field, message, severity: "warning" });
-	const rule: FwRule = { line, interfaces: [], allInterfaces: false, disabled: false, log: false, ip: "v4", raw: raw.trim(), issues };
+	const rule: FwRule = { line, interfaces: [], allInterfaces: false, disabled: false, log: false, reflection: false, ip: "v4", raw: raw.trim(), issues };
 
 	const fields = splitFields(raw);
 	if (fields.length < 4) {
@@ -319,13 +330,14 @@ export function parseFirewallLine(raw: string, line: number, defaults: string[] 
 		for (const tok of s.split(/\s+/)) {
 			const m = FLAG_RE.exec(tok);
 			if (!m) {
-				if (warnUnknown && /^![A-Za-z]/.test(tok)) warn(`unbekannter Marker ${show(tok)} (erlaubt: !aus, !log, !v4, !v6, !v46; sonst \\! schreiben)`);
+				if (warnUnknown && /^![A-Za-z]/.test(tok)) warn(`unbekannter Marker ${show(tok)} (erlaubt: !aus, !log, !v4, !v6, !v46, !reflexion; sonst \\! schreiben)`);
 				kept.push(tok);
 				continue;
 			}
 			const f = m[1].toLowerCase();
 			if (f === "aus" || f === "off") rule.disabled = true;
 			else if (f === "log") rule.log = true;
+			else if (f === "reflexion" || f === "reflection") rule.reflection = true;
 			else rule.ip = f as FwIpVersion;
 		}
 		return kept.join(" ");
@@ -355,12 +367,25 @@ export function parseFirewallLine(raw: string, line: number, defaults: string[] 
 	if (proto) rule.protocol = proto;
 	else err(`Protokoll ${show(fields[1])} unbekannt (erlaubt: ${FW_PROTOCOLS.map((p) => p.toUpperCase()).join(", ")})`);
 
-	const action = fields[2].trim().toLowerCase() as FwAction;
-	if (FW_ACTIONS.includes(action)) rule.action = action;
-	else err(`Aktion ${show(fields[2])} unbekannt (erlaubt: PASS, BLOCK, REJECT)`);
+	let action = fields[2].trim().toLowerCase();
+	if (action === "rdr" || action === "dnat" || action === "forward") action = "nat";
+	if (FW_ACTIONS.includes(action as FwAction)) rule.action = action as FwAction;
+	else err(`Aktion ${show(fields[2])} unbekannt (erlaubt: PASS, BLOCK, REJECT, NAT für Port-Forwards)`);
 
-	// Route: Quelle > Ziel[:Port] [via Gateway] [@ZWECK]
-	const norm = route.replace(/\s*,\s*/g, ",").replace(/@/g, " @");
+	// Route: Quelle > Ziel[:Port] [=> Umleitung[:Port]] [via Gateway] [@ZWECK]
+	const arrow = route.split(/\s*=>\s*/);
+	if (arrow.length > 2) err("nur ein => je Zeile (Port-Forward: Quelle > WAN-IP:Port => Ziel[:Port])");
+	let tail: string[] = [];
+	if (arrow.length >= 2) {
+		const rt = arrow[1].replace(/@/g, " @").trim().split(/\s+/).filter(Boolean);
+		const target = rt.shift() ?? "";
+		rule.redirect = parseEndpoint(target.replace(/\s*,\s*/g, ","), "Umleitung", err);
+		tail = rt;
+		if (rule.redirect && (rule.redirect.not || rule.redirect.items.length !== 1 || rule.redirect.items[0].kind === "any"))
+			err("Umleitung: genau eine Adresse oder ein Alias, ohne ! und ohne any");
+		if (rule.redirect && rule.redirect.ports.length > 1) err("Umleitung: höchstens ein Port (bei Bereichen der erste Port)");
+	}
+	const norm = arrow[0].replace(/\s*,\s*/g, ",").replace(/@/g, " @");
 	const parts = norm.split(/\s*>\s*/);
 	if (parts.length !== 2) err(parts.length < 2 ? "Quelle > Ziel fehlt im vierten Feld" : "nur ein > im vierten Feld (Quelle > Ziel)");
 	else {
@@ -369,6 +394,7 @@ export function parseFirewallLine(raw: string, line: number, defaults: string[] 
 		rule.source = parseEndpoint(src, "Quelle", err);
 		const toks = parts[1].trim().split(/\s+/).filter(Boolean);
 		const dst = toks.shift() ?? "";
+		toks.push(...tail);
 		rule.destination = parseEndpoint(dst, "Ziel", err);
 		while (toks.length) {
 			const t = toks.shift() as string;
@@ -385,8 +411,16 @@ export function parseFirewallLine(raw: string, line: number, defaults: string[] 
 		}
 	}
 	if (!rule.purpose) warn("Zweck fehlt (@ZWECK hinter dem Ziel, wie in der OPNsense-Beschreibung)");
+	if (rule.action === "nat") {
+		if (!rule.redirect && rule.destination) err("Port-Forward ohne Umleitung: => Ziel[:Port] hinter das Ziel schreiben");
+		if (rule.gateway) err("via (Gateway) gibt es bei Port-Forwards nicht");
+		if (rule.allInterfaces || rule.interfaces.length > 1) err("Port-Forward auf genau einem Interface (meist WAN)");
+	} else {
+		if (rule.redirect) err("=> (Umleitung) nur bei Aktion NAT (Port-Forward)");
+		if (rule.reflection) err("!reflexion nur bei Aktion NAT (Port-Forward)");
+	}
 
-	const portsUsed = (rule.source?.ports.length ?? 0) + (rule.destination?.ports.length ?? 0) > 0;
+	const portsUsed = (rule.source?.ports.length ?? 0) + (rule.destination?.ports.length ?? 0) + (rule.redirect?.ports.length ?? 0) > 0;
 	if (portsUsed && rule.protocol && !["tcp", "udp", "tcp/udp"].includes(rule.protocol)) err(`Ports gibt es nur bei TCP und UDP, nicht bei ${rule.protocol.toUpperCase()}`);
 
 	const text = unescape(note).trim();
@@ -431,6 +465,7 @@ export function hasFirewallRules(body: string): boolean {
 
 /** Floating (several or no interfaces), group (one interface listed in `groups`) or interface rule. */
 export function fwStage(rule: FwRule, groups: string[]): FwStage {
+	if (rule.action === "nat") return "nat";
 	if (rule.allInterfaces || rule.interfaces.length !== 1) return "floating";
 	return groups.includes(rule.interfaces[0]) ? "group" : "interface";
 }
@@ -444,13 +479,13 @@ export function fwRuleKey(r: FwRule): string {
 	const ep = (e: FwEndpoint | undefined) =>
 		e ? `${e.not ? "!" : ""}${e.items.map((i) => i.text.toLowerCase()).sort().join(",")}:${e.ports.map(fwPortText).sort().join(",")}` : "";
 	const ifs = r.allInterfaces ? "*" : [...r.interfaces].sort().join(",");
-	return [ifs, r.seq ?? "", r.protocol ?? "", r.action ?? "", ep(r.source), ep(r.destination), r.gateway ?? "", r.ip].join("|");
+	return [ifs, r.seq ?? "", r.protocol ?? "", r.action ?? "", ep(r.source), ep(r.destination), ep(r.redirect), r.gateway ?? "", r.ip].join("|");
 }
 
 /** All names a rule refers to (operands and ports, lower case), for `touches`. */
 export function fwNames(r: FwRule): string[] {
 	const out: string[] = [];
-	for (const e of [r.source, r.destination]) {
+	for (const e of [r.source, r.destination, r.redirect]) {
 		if (!e) continue;
 		for (const i of e.items) out.push(i.text.toLowerCase());
 		for (const p of e.ports) {
@@ -465,7 +500,7 @@ export function fwNames(r: FwRule): string[] {
 /** OPNsense-like one-line form: `TCP | PASS | vm_docker > vm_homeassistant:1883@MQTT`. */
 export function fwSummary(r: FwRule): string {
 	const ep = (e: FwEndpoint | undefined) => (e ? `${e.not ? "!" : ""}${e.items.map((i) => i.text).join(",")}${e.ports.length ? ":" + e.ports.map((p) => p.text).join(",") : ""}` : "?");
-	return `${(r.protocol ?? "?").toUpperCase()} | ${(r.action ?? "?").toUpperCase()} | ${ep(r.source)} > ${ep(r.destination)}${r.purpose ? "@" + r.purpose : ""}`;
+	return `${(r.protocol ?? "?").toUpperCase()} | ${(r.action ?? "?").toUpperCase()} | ${ep(r.source)} > ${ep(r.destination)}${r.redirect ? " => " + ep(r.redirect) : ""}${r.purpose ? "@" + r.purpose : ""}`;
 }
 
 // ---------------------------------------------------------------------------

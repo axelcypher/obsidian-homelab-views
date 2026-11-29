@@ -340,6 +340,7 @@ interface: WAN                      # interfaces for lines without own interface
 LANcarbon,LANlithium 11 | UDP | PASS | any > 224.0.0.251:5353 @mDNS
 LANberyllium,LANcarbon 111 | ANY | PASS | any > !net_local via WAN_PPPOE @INTERNET !log
 * 1 | ANY | PASS | 10.6.0.40 > any via VPNJAPAN_EXIT_VPNV4 @PIA_JAPAN !aus
+650 | TCP | NAT | any > WAN-IP:tcp_minecraft => svc_minecraft @JAVA | Port-Forward
 ```
 ````
 
@@ -351,12 +352,17 @@ values of the rule: `[Interfaces] Seq | Proto | Aktion | Quelle > Ziel[:Port] [v
   rule, one interface listed in the view option `groups` a group rule, else an interface rule – the
   three evaluation stages of OPNsense.
 - **Proto** `ANY`, `TCP`, `UDP`, `TCP/UDP`, `ICMP`, `ICMPv6`, `IGMP`, `ESP`, `AH`, `GRE`, …;
-  **Aktion** `PASS`, `BLOCK`, `REJECT`.
+  **Aktion** `PASS`, `BLOCK`, `REJECT`, or `NAT` for a port forward (destination NAT, also `RDR`).
+- **Port forwards** name the target after `=>`: `any > WAN-IP:tcp_minecraft => svc_minecraft[:Port]`
+  (one address or alias, at most one port; without a port the port stays). `WAN-IP` (generally
+  `<Interface>-IP`) is the address of an interface. Marker `!reflexion` for NAT reflection. They form
+  their own stage „Port-Forwards (NAT)“, evaluated before the filter rules; the WAN filter rule that
+  lets the traffic in is a separate line.
 - **Quelle/Ziel** `any`, `Firewall` (this firewall), an interface name for its net (`LANfluorite`), an
   alias (`vm_docker`, `net_oxygen`), an address or a network; several comma-separated, `!` in front
   negates (`!net_local`). Ports after `:` – number, range `51825-51826`, service name (`domain`, `https`,
   shown as number) or port alias; only with TCP/UDP. IPv6 with port in brackets.
-- **Markers** at the end: `!aus` disabled (row dimmed), `!log`, `!v6`, `!v46` (default IPv4).
+- **Markers** at the end: `!aus` disabled (row dimmed), `!log`, `!v6`, `!v46` (default IPv4), `!reflexion` (NAT only).
   `// …` lines are comments; `\|` and `\!` keep the character.
 - Addresses and networks are resolved through `network-flow`: `10.3.0.4` shows the device that has the
   address (linked to its note), `net_<name>` and interface names show the subnet in the tooltip. Alias
@@ -366,7 +372,7 @@ The view takes YAML options only (no `---` needed):
 
 ```yaml
 groups: [LANservers]   # interface groups (single-interface rules on them are group rules)
-group: stage           # stage (default: Floating, groups, each interface) | interface | note | none
+group: stage           # stage (default: port forwards, Floating, groups, each interface) | interface | note | none
 touches: vm_homeassistant   # only rules whose source, destination or port names one of these
 interface: [WAN]       # only rules on these interfaces (floating rules without interface count)
 action: [block]        # only these actions

@@ -185,3 +185,33 @@ touches: svc_minecraft
 		assert.equal(fwSummary(r), "TCP | PASS | devices_tobias_MAC > vm_docker,vm_homeassistant:445@SMB");
 	});
 });
+
+describe("homelab-firewall: port forwards (NAT)", () => {
+	test("parses target, reflection and the interface address", () => {
+		const r = parseFirewallLine("WAN 650 | TCP | NAT | any > WAN-IP:tcp_minecraft => svc_minecraft @JAVA | Minecraft !reflexion", 1);
+		assert.deepEqual(r.issues, []);
+		assert.equal(r.action, "nat");
+		assert.equal(r.destination.items[0].kind, "ifaddr");
+		assert.deepEqual(r.redirect.items.map((i) => [i.text, i.kind]), [["svc_minecraft", "alias"]]);
+		assert.equal(r.redirect.ports.length, 0);
+		assert.equal(r.reflection, true);
+		assert.equal(r.purpose, "JAVA");
+		assert.equal(r.note, "Minecraft");
+		assert.equal(fwStage(r, []), "nat");
+		assert.ok(fwNames(r).includes("svc_minecraft"));
+		assert.equal(fwSummary(r), "TCP | NAT | any > WAN-IP:tcp_minecraft => svc_minecraft@JAVA");
+		const p = parseFirewallLine("WAN 1100 | UDP | RDR | peer_pantheon_wg > WAN-IP:52421-52422 => svc_wireguard:52421 @WGPANTHEON", 1);
+		assert.deepEqual(p.issues, []);
+		assert.equal(p.action, "nat");
+		assert.equal(p.redirect.ports[0].text, "52421");
+	});
+
+	test("reports NAT mistakes", () => {
+		const msgs = (line) => parseFirewallLine(line, 1).issues.map((i) => i.message).join(" / ");
+		assert.match(msgs("WAN 1 | TCP | NAT | any > WAN-IP:80 @X"), /ohne Umleitung/);
+		assert.match(msgs("WAN 1 | TCP | PASS | any > WAN-IP:80 => a @X"), /nur bei Aktion NAT/);
+		assert.match(msgs("WAN,LANoxygen 1 | TCP | NAT | any > WAN-IP:80 => a @X"), /genau einem Interface/);
+		assert.match(msgs("WAN 1 | TCP | NAT | any > WAN-IP:80 => a,b @X"), /genau eine Adresse/);
+		assert.match(msgs("WAN 1 | TCP | PASS | any > a @X !reflexion"), /nur bei Aktion NAT/);
+	});
+});
