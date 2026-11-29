@@ -1,7 +1,7 @@
-import { Keymap, MarkdownRenderChild, Plugin, TFile, debounce, parseYaml, setIcon } from "obsidian";
+import { Keymap, MarkdownRenderChild, Platform, Plugin, TFile, debounce, parseYaml, setIcon } from "obsidian";
 import { HomelabStore } from "./store";
 import { CardInjector } from "./inject";
-import { DEFAULT_SETTINGS, HomelabViewsSettingTab, HomelabViewsSettings } from "./settings";
+import { DEFAULT_SETTINGS, HomelabViewsSettingTab, HomelabViewsSettings, cardPosition } from "./settings";
 import { NoteRef, inFolder, isPrivatePath, noteRef } from "./model/index";
 import { clear, el } from "./render/dom";
 import type { RenderEnv, ViewState } from "./render/env";
@@ -99,6 +99,8 @@ export default class HomelabViewsPlugin extends Plugin {
 		this.registerEvent(workspace.on("layout-change", () => this.scheduleCards()));
 		this.registerEvent(workspace.on("active-leaf-change", () => this.scheduleCards()));
 		this.registerEvent(workspace.on("file-open", () => this.scheduleCards()));
+		// Pane width decides whether the side column fits.
+		this.registerEvent(workspace.on("resize", () => this.scheduleCards()));
 		// "Next run" moves on: refresh the cards once a minute (code blocks refresh themselves).
 		this.registerInterval(window.setInterval(() => this.injector.refreshAll(), 60_000));
 		workspace.onLayoutReady(() => this.injector.refreshAll());
@@ -119,6 +121,7 @@ export default class HomelabViewsPlugin extends Plugin {
 
 	async loadSettings() {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		this.settings.cardPosition = cardPosition(this.settings.cardPosition);
 	}
 
 	async saveSettings() {
@@ -204,7 +207,7 @@ export default class HomelabViewsPlugin extends Plugin {
 				el(container, "div", { cls: "hv-root hv-empty", text: `Keine app-, energy-, ha-, backup-, tasks- oder network-flow-Daten in „${noteRef(path).name}“.` });
 				return;
 			}
-			renderNoteCard(container, { note: noteRef(path), ...data }, index, env, opts);
+			renderNoteCard(container, { note: noteRef(path), ...data }, index, env, { ...opts, compact: opts.compact ?? Platform.isPhone });
 			return;
 		}
 

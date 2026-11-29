@@ -50,6 +50,8 @@ export interface CardBlockOptions {
 	app: boolean;
 	energy: boolean;
 	ha: boolean;
+	/** Backups and tasks as compact rows; unset = compact on phones only. */
+	compact?: boolean;
 }
 
 export interface AppsOptions extends CommonOptions {
@@ -201,8 +203,9 @@ export function networkOptions(raw: unknown): Parsed<NetworkOptions> {
 export function cardOptions(raw: unknown): Parsed<CardBlockOptions> {
 	const problems: string[] = [];
 	const o = asObject(raw, problems);
-	unknown(o, ["note", "show"], problems);
+	unknown(o, ["note", "show", "compact"], problems);
 	const show = strings(o.show, ["app", "energy", "network", "backup", "tasks", "ha"] as const, "show", problems);
+	const compact = o.compact === undefined ? undefined : bool(o.compact, "compact", false, problems);
 	let note: string | undefined;
 	if (typeof o.note === "string") note = o.note.trim().replace(/^\[\[|\]\]$/g, "").split("|")[0];
 	// YAML reads an unquoted [[Note]] as a nested list
@@ -217,6 +220,7 @@ export function cardOptions(raw: unknown): Parsed<CardBlockOptions> {
 			app: show ? show.includes("app") : true,
 			energy: show ? show.includes("energy") : true,
 			ha: show ? show.includes("ha") : true,
+			compact,
 		},
 		problems,
 	};

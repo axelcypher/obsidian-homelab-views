@@ -51,6 +51,18 @@ export interface CardOptions {
 	network?: boolean;
 	backup?: boolean;
 	tasks?: boolean;
+	/** Backups and tasks as one-line rows that open into the full card (side column, phone). */
+	compact?: boolean;
+}
+
+/** True when the note card has something besides backups and tasks (app, energy, network, Home Assistant). */
+export function hasMainSections(data: CardData): boolean {
+	return !!(data.apps?.length || data.energy?.length || data.network.length || data.ha?.length || data.haRegistry);
+}
+
+/** True when the note has backup or tasks blocks. */
+export function hasScheduleSections(data: CardData): boolean {
+	return data.backups.length > 0 || (data.tasks?.length ?? 0) > 0;
 }
 
 export function renderNoteCard(
@@ -86,19 +98,29 @@ export function renderNoteCard(
 	}
 
 	if (showBackup) {
-		const section = el(root, "div", "hv-section hv-section-backup");
+		const section = el(root, "div", `hv-section hv-section-backup${opts.compact ? " is-compact" : ""}`);
 		backupSectionHead(section, data.backups, env);
-		const grid = el(section, "div", "hv-bk-grid");
-		for (const e of data.backups) backupCard(grid, e, data.note, env);
+		if (opts.compact) {
+			const list = el(section, "div", "hv-row-list");
+			for (const e of data.backups) backupRow(list, e, data.note, env);
+		} else {
+			const grid = el(section, "div", "hv-bk-grid");
+			for (const e of data.backups) backupCard(grid, e, data.note, env);
+		}
 	}
 
 	const tasks = data.tasks ?? [];
 	const showTasks = opts.tasks !== false && tasks.length > 0;
 	if (showTasks) {
-		const section = el(root, "div", "hv-section hv-section-tasks");
+		const section = el(root, "div", `hv-section hv-section-tasks${opts.compact ? " is-compact" : ""}`);
 		taskSectionHead(section, tasks, env);
-		const grid = el(section, "div", "hv-bk-grid");
-		for (const e of tasks) taskCard(grid, e, env);
+		if (opts.compact) {
+			const list = el(section, "div", "hv-row-list");
+			for (const e of tasks) taskRow(list, e, env);
+		} else {
+			const grid = el(section, "div", "hv-bk-grid");
+			for (const e of tasks) taskCard(grid, e, env);
+		}
 	}
 
 	const ha = data.ha ?? [];
@@ -540,6 +562,105 @@ function ignoreCard(parent: HTMLElement, e: BackupEntry, env: RenderEnv): HTMLEl
 	el(field(dl, "Grund"), "span", { text: b.why ?? "–" });
 	issuesView(card, e.issues, e.field, env);
 	return card;
+}
+
+// ---------------------------------------------------------------------------
+// Compact rows: one line per backup or task, opening into the full card
+
+/** Short next run ("Mi 02.12. 03:00", "heute 19:40") or a note why there is none. */
+function nextRunShort(b: { schedule?: BackupEntry["block"]["schedule"]; tz?: string }, env: RenderEnv): { text: string; faint: boolean } {
+	if (!b.schedule || !b.tz) return { text: "", faint: true };
+	const n = nextRun(b.schedule, b.tz, env.now);
+	if (n.kind !== "at") return { text: "ohne feste Uhrzeit", faint: true };
+	const l = labelRun(n.at, b.tz, env.displayTz, env.now);
+	return { text: `${l.day} ${l.time}`, faint: false };
+}
+
+/**
+ * A `<details>` styled as a card: the summary is the compact row (badge, title,
+ * schedule, next run), the body the full card without its own frame, badges and title.
+ */
+function compactRow(
+	parent: HTMLElement,
+	classes: string[],
+	key: string,
+	env: RenderEnv,
+	head: (h: HTMLElement) => void,
+	meta: (m: HTMLElement) => void,
+	body: (b: HTMLElement) => void,
+): HTMLElement {
+	const row = el(parent, "details", `hv-card hv-bk hv-row ${classes.join(" ")}`);
+	row.setAttribute("data-hv-key", key);
+	const sum = el(row, "summary", "hv-row-sum");
+	const h = el(sum, "div", "hv-row-head");
+	head(h);
+	icon(h, env, "chevron-right", "hv-icon hv-icon-xs hv-row-chevron");
+	meta(el(sum, "div", "hv-row-meta"));
+	body(el(row, "div", "hv-row-body"));
+	return row;
+}
+
+function rowMeta(m: HTMLElement, left: string, b: { schedule?: BackupEntry["block"]["schedule"]; tz?: string }, env: RenderEnv): void {
+	el(m, "span", { cls: "hv-row-sched", text: left });
+	const n = nextRunShort(b, env);
+	if (n.text) el(m, "span", { cls: n.faint ? "hv-row-next hv-faint" : "hv-row-next", text: n.text });
+}
+
+export function backupRow(parent: HTMLElement, e: BackupEntry, here: NoteRef, env: RenderEnv): HTMLElement {
+	const b = e.block;
+	const classes = [systemClass(b.system)];
+	if (b.type === "job") classes.push("is-job");
+	if (b.type === "ignore") classes.push("is-ignored");
+	if (b.copyOf) classes.push("is-copy");
+	if (errorCount(e.issues)) classes.push("has-errors");
+	const title = b.type === "ignore" ? b.what ?? b.id ?? "Ausnahme" : backupTitle(b);
+	return compactRow(
+		parent,
+		classes,
+		`backup:${b.id ?? e.field}`,
+		env,
+		(h) => {
+			systemBadge(h, b.system);
+			if (b.type === "job") jobBadge(h, b.job, !titleIsJob(b)).classList.add("hv-row-extra");
+			if (b.type === "ignore") el(h, "span", { cls: "hv-badge hv-badge-ignore hv-row-extra", text: "bewusst ausgenommen" });
+			el(h, "span", { cls: "hv-row-title", text: title, title });
+			if (e.issues.length) issueDot(h, e.issues.length, errorCount(e.issues) > 0);
+		},
+		(m) => {
+			if (b.type === "ignore") el(m, "span", { cls: "hv-row-sched hv-faint", text: "bewusst ausgenommen" });
+			else rowMeta(m, scheduleText(b), b, env);
+		},
+		(body) => backupCard(body, e, here, env),
+	);
+}
+
+export function taskRow(parent: HTMLElement, e: TaskEntry, env: RenderEnv): HTMLElement {
+	const b = e.block;
+	const classes = ["hv-task", runnerClass(b.runner?.kind)];
+	if (errorCount(e.issues)) classes.push("has-errors");
+	const title = taskTitle(b);
+	return compactRow(
+		parent,
+		classes,
+		`task:${b.id ?? e.field}`,
+		env,
+		(h) => {
+			runnerBadge(h, b.runner?.kind, env);
+			taskKindBadge(h, b.kind)?.classList.add("hv-row-extra");
+			el(h, "span", { cls: "hv-row-title", text: title, title });
+			if (e.issues.length) issueDot(h, e.issues.length, errorCount(e.issues) > 0);
+		},
+		(m) => rowMeta(m, scheduleText(b), b, env),
+		(body) => taskCard(body, e, env),
+	);
+}
+
+function issueDot(parent: HTMLElement, count: number, error: boolean): void {
+	el(parent, "span", {
+		cls: `hv-row-issues${error ? "" : " is-warning"}`,
+		text: String(count),
+		title: plural(count, "Problem", "Probleme"),
+	});
 }
 
 // ---------------------------------------------------------------------------

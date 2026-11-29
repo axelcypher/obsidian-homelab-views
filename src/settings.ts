@@ -2,17 +2,28 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 import { isValidTimeZone } from "./schedule/time";
 import type HomelabViewsPlugin from "./main";
 
+/**
+ * top/bottom: the card above or below the note. side: backups and tasks as compact rows
+ * in the margin beside the readable text, the rest of the card on top; where the margin
+ * is too narrow (and always on phones) the compact rows stay in the card on top.
+ */
+export type CardPosition = "top" | "bottom" | "side";
+
+export function cardPosition(v: unknown): CardPosition {
+	return v === "bottom" || v === "side" ? v : v === "top" ? "top" : DEFAULT_SETTINGS.cardPosition;
+}
+
 export interface HomelabViewsSettings {
 	rootFolder: string;
 	autoCard: boolean;
-	cardPosition: "top" | "bottom";
+	cardPosition: CardPosition;
 	displayTz: string;
 }
 
 export const DEFAULT_SETTINGS: HomelabViewsSettings = {
 	rootFolder: "homelab-docs/docs",
 	autoCard: true,
-	cardPosition: "top",
+	cardPosition: "side",
 	displayTz: "Europe/Berlin",
 };
 
@@ -56,13 +67,17 @@ export class HomelabViewsSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Position der Karten")
+			.setDesc(
+				"Seitlich: Sicherungen und geplante Aufgaben stehen als aufklappbare Zeilen rechts neben dem Text, wenn dort Platz ist (lesbare Zeilenlänge an, breites Fenster); sonst kompakt oben. Auf dem Handy sind Sicherungen und Aufgaben immer kompakt.",
+			)
 			.addDropdown((d) =>
 				d
+					.addOption("side", "seitlich, Sicherungen und Aufgaben kompakt am Rand")
 					.addOption("top", "oben, unter den Eigenschaften")
 					.addOption("bottom", "unten, am Ende der Notiz")
 					.setValue(s.cardPosition)
 					.onChange(async (v) => {
-						s.cardPosition = v === "bottom" ? "bottom" : "top";
+						s.cardPosition = cardPosition(v);
 						await this.plugin.saveSettings();
 					}),
 			);
