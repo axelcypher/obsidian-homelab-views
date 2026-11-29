@@ -228,6 +228,60 @@ export const CONNECTION_LABEL: Record<string, string> = {
 	vpn: "VPN",
 };
 
+export const HA_KIND_LABEL: Record<string, [string, string]> = {
+	automation: ["Automation", "Automationen"],
+	script: ["Skript", "Skripte"],
+	helper: ["Helfer", "Helfer"],
+	timer: ["Timer", "Timer"],
+	scene: ["Szene", "Szenen"],
+	group: ["Gruppe", "Gruppen"],
+	blueprint: ["Blueprint", "Blueprints"],
+	template: ["Template", "Templates"],
+};
+
+export const HA_KIND_ICON: Record<string, string> = {
+	automation: "bot",
+	script: "scroll-text",
+	helper: "toggle-left",
+	timer: "timer",
+	scene: "palette",
+	group: "group",
+	blueprint: "drafting-compass",
+	template: "braces",
+};
+
+/** Kind of helper by entity domain. */
+export const HA_HELPER_LABEL: Record<string, string> = {
+	input_boolean: "Schalter",
+	input_number: "Zahl",
+	input_text: "Text",
+	input_select: "Auswahl",
+	input_datetime: "Datum/Uhrzeit",
+	input_button: "Taste",
+	counter: "Zähler",
+	schedule: "Zeitplan",
+};
+
+export const HA_STATE_LABEL: Record<string, string> = {
+	active: "aktiv",
+	disabled: "deaktiviert",
+	orphaned: "verwaist",
+	planned: "geplant",
+};
+
+export const HA_MODE_LABEL: Record<string, string> = {
+	single: "einzeln",
+	restart: "Neustart",
+	queued: "Warteschlange",
+	parallel: "parallel",
+};
+
+export const HA_SOURCE_LABEL: Record<string, string> = {
+	ui: "UI",
+	package: "Package",
+	alarmo: "Alarmo",
+};
+
 export function plural(n: number, one: string, many: string): string {
 	return `${n} ${n === 1 ? one : many}`;
 }

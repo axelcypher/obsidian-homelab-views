@@ -1,11 +1,12 @@
 /** Card view of one note: its app profile, energy devices, network-flow resources, backup blocks and tasks. */
-import { AppEntry, BackupEntry, EnergyEntry, HomelabIndex, NetworkEntry, NoteRef, TaskEntry, backupTitle, errorCount, findResourceNote, homeSubnet, taskTitle } from "../model/index";
+import { AppEntry, BackupEntry, EnergyEntry, HaEntry, HaRegistryEntry, HomelabIndex, NetworkEntry, NoteRef, TaskEntry, backupTitle, errorCount, findResourceNote, homeSubnet, taskTitle } from "../model/index";
 import { addressSortKey, compareKeys } from "../model/ip";
 import { NO_CARD_ROLES } from "../model/network";
 import type { NetworkResource } from "../model/network";
 import { formatDuration, labelRun, nextRun } from "../schedule/schedule";
 import { appCard } from "./app";
 import { energySection } from "./energy";
+import { haRegistrySection, haSection } from "./ha";
 import { breakable, el, txt } from "./dom";
 import type { RenderEnv } from "./env";
 import {
@@ -39,11 +40,14 @@ export interface CardData {
 	tasks?: TaskEntry[];
 	apps?: AppEntry[];
 	energy?: EnergyEntry[];
+	ha?: HaEntry[];
+	haRegistry?: HaRegistryEntry;
 }
 
 export interface CardOptions {
 	app?: boolean;
 	energy?: boolean;
+	ha?: boolean;
 	network?: boolean;
 	backup?: boolean;
 	tasks?: boolean;
@@ -97,7 +101,14 @@ export function renderNoteCard(
 		for (const e of tasks) taskCard(grid, e, env);
 	}
 
-	if (!showApp && !showEnergy && !showNet && !showBackup && !showTasks) el(root, "div", { cls: "hv-empty", text: "Keine Homelab-Daten in dieser Notiz." });
+	const ha = data.ha ?? [];
+	const showHa = opts.ha !== false && (ha.length > 0 || !!data.haRegistry);
+	if (showHa) {
+		if (ha.length) haSection(root, ha, index, env);
+		if (data.haRegistry) haRegistrySection(root, data.haRegistry, index, env);
+	}
+
+	if (!showApp && !showEnergy && !showNet && !showBackup && !showTasks && !showHa) el(root, "div", { cls: "hv-empty", text: "Keine Homelab-Daten in dieser Notiz." });
 	return root;
 }
 

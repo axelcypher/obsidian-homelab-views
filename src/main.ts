@@ -6,12 +6,13 @@ import { NoteRef, inFolder, isPrivatePath, noteRef } from "./model/index";
 import { clear, el } from "./render/dom";
 import type { RenderEnv, ViewState } from "./render/env";
 import { optionNotice } from "./render/common";
-import { appsOptions, backupsOptions, cardOptions, energyOptions, networkOptions, scheduleOptions, tasksOptions } from "./render/options";
+import { appsOptions, backupsOptions, cardOptions, energyOptions, haOptions, networkOptions, scheduleOptions, tasksOptions } from "./render/options";
 import { renderBackups } from "./render/backups";
 import { renderSchedule } from "./render/schedule";
 import { renderNetwork } from "./render/network";
 import { renderApps } from "./render/app";
 import { renderEnergy } from "./render/energy";
+import { renderHa } from "./render/ha";
 import { renderNoteCard } from "./render/card";
 import { renderTasks } from "./render/tasks";
 import { renderTree } from "./render/tree";
@@ -23,9 +24,10 @@ const ICON_FALLBACK: Record<string, string> = {
 	"alert-triangle": "triangle-alert",
 	check: "check-check",
 	"app-window": "app-window-mac",
+	home: "house",
 };
 
-export const BLOCKS = ["homelab-backups", "homelab-schedule", "homelab-tasks", "homelab-network", "homelab-card", "homelab-apps", "homelab-energy", "homelab-tree"] as const;
+export const BLOCKS = ["homelab-backups", "homelab-schedule", "homelab-tasks", "homelab-network", "homelab-card", "homelab-apps", "homelab-energy", "homelab-ha", "homelab-tree"] as const;
 type BlockKind = (typeof BLOCKS)[number];
 
 export default class HomelabViewsPlugin extends Plugin {
@@ -181,7 +183,7 @@ export default class HomelabViewsPlugin extends Plugin {
 			const index = store.indexForNote(path);
 			const data = index.byNote.get(path);
 			if (!data) {
-				el(container, "div", { cls: "hv-root hv-empty", text: `Keine app-, energy-, backup-, tasks- oder network-flow-Daten in „${noteRef(path).name}“.` });
+				el(container, "div", { cls: "hv-root hv-empty", text: `Keine app-, energy-, ha-, backup-, tasks- oder network-flow-Daten in „${noteRef(path).name}“.` });
 				return;
 			}
 			renderNoteCard(container, { note: noteRef(path), ...data }, index, env, opts);
@@ -203,6 +205,15 @@ export default class HomelabViewsPlugin extends Plugin {
 			const index = store.index(store.baseFolder(opts.path));
 			const entries = index.energy.filter((e) => !opts.path || inFolder(e.note.path, opts.path));
 			renderEnergy(container, entries, index, env, opts, state);
+			return;
+		}
+
+		if (kind === "homelab-ha") {
+			const { opts, problems } = haOptions(raw);
+			optionNotice(container, problems, env);
+			const index = store.index(store.baseFolder(opts.path));
+			const entries = index.ha.filter((e) => !opts.path || inFolder(e.note.path, opts.path));
+			renderHa(container, entries, index, env, opts, state);
 			return;
 		}
 

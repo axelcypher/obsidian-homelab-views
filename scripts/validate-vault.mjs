@@ -1,4 +1,4 @@
-// Prüft alle Frontmatter-Blöcke (network-flow, backup, tasks, app, energy) im Vault mit dem Kern
+// Prüft alle Frontmatter-Blöcke (network-flow, backup, tasks, app, energy, ha, ha-registry) im Vault mit dem Kern
 // des Plugins Homelab Views, dazu alle Codeblöcke homelab-tree unter homelab-docs/. Aufruf:
 //   HV_PLUGIN=<Pfad zum Checkout von obsidian-homelab-views> node validate_vault.mjs <vault-root oder homelab-docs/docs> [--overlaps]
 // Voraussetzung im Plugin-Checkout: npm ci && npm test (erzeugt build/test/core.mjs).
@@ -9,6 +9,18 @@ import { pathToFileURL } from "node:url";
 const plugin = path.resolve(process.env.HV_PLUGIN ?? "obsidian-homelab-views");
 const { default: yaml } = await import(pathToFileURL(path.join(plugin, "node_modules/js-yaml/dist/js-yaml.mjs")).href);
 const core = await import(pathToFileURL(path.join(plugin, "build/test/core.mjs")).href);
+function headingsOf(text) {
+  const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, "");
+  const out = []; let fence = null;
+  for (const line of body.split(/\r?\n/)) {
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) { if (!fence) fence = f[1]; else if (f[1][0] === fence[0] && f[1].length >= fence.length) fence = null; continue; }
+    if (fence) continue;
+    const h = /^#{1,6}\s+(.*?)(?:\s+#+)?\s*$/.exec(line);
+    if (h && h[1]) out.push(h[1]);
+  }
+  return out;
+}
 const arg = process.argv[2];
 if (!arg) { console.error("Aufruf: HV_PLUGIN=<plugin> node validate_vault.mjs <vault-root|homelab-docs/docs> [--overlaps]"); process.exit(2); }
 const docs = arg.endsWith("homelab-docs/docs") ? arg : path.join(arg, "homelab-docs/docs");
@@ -20,12 +32,21 @@ const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })
   if (e.isDirectory()) walk(p); else if (e.name.endsWith(".md")) {
     const t = fs.readFileSync(p, "utf8"); const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(t);
     let fm = null; try { fm = m ? yaml.load(m[1]) : null; } catch (err) { console.log("YAML", p, err.message); }
-    recs.push({ path: path.relative(root, p), frontmatter: fm });
+    // ha-Einträge verlinken auf Überschriften der Notiz (wie im metadataCache: außerhalb von Codeblöcken)
+    recs.push({ path: path.relative(root, p), frontmatter: fm, ...(fm && fm.ha !== undefined ? { headings: headingsOf(t) } : {}) });
   } } };
 walk(docs);
 const idx = core.buildIndex(recs);
 let issues = 0;
-for (const e of [...idx.backups, ...idx.network, ...(idx.tasks ?? []), ...(idx.apps ?? []), ...(idx.energy ?? [])]) for (const i of e.issues) { issues++; console.log("ISSUE", e.note.path, i.field, i.message ?? ""); }
+// ha: Abweichungen des Live-Stands von den Benennungsregeln (Name, Altkategorie, Raum vor Funktion, ohne Labels)
+// stehen als ABWEICHUNG da und zählen nicht als Issue; sie verschwinden, wenn HA korrigiert oder legacy-name gesetzt ist.
+let deviations = 0;
+for (const e of [...idx.backups, ...idx.network, ...(idx.tasks ?? []), ...(idx.apps ?? []), ...(idx.energy ?? []), ...(idx.ha ?? []), ...(idx.haRegistries ?? [])]) for (const i of e.issues) {
+  if (i.deviation) { deviations++; console.log("ABWEICHUNG", e.note.path, i.field, i.message ?? ""); continue; }
+  issues++; console.log("ISSUE", e.note.path, i.field, i.message ?? "");
+}
+// Ohne Prüfgrundlage werden Bereich, Kategorie und Labels der ha-Einträge nicht geprüft (Hinweis, kein Issue).
+if ((idx.ha ?? []).length && !idx.haRegistry && !(idx.haRegistries ?? []).length) console.log("HINWEIS keine Notiz mit ha-registry: Bereich, Kategorie und Labels der ha-Einträge ungeprüft");
 for (const i of (idx.issues ?? [])) { issues++; console.log("ISSUE", JSON.stringify(i)); }
 // homelab-tree: Optionen und Baum jedes Codeblocks unter homelab-docs/ (Zeilen relativ zum Block).
 let trees = 0;
@@ -50,7 +71,7 @@ if (core.parseTree) {
     } } };
   treeWalk(path.resolve(docs, ".."));
 }
-console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "tree blocks", trees, "issues", issues);
+console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "ha entries", (idx.ha ?? []).length, "ha-registry", (idx.haRegistries ?? []).length, "ha deviations", deviations, "tree blocks", trees, "issues", issues);
 if (process.argv[3] === "--overlaps") {
   const blocks = [];
   for (const e of idx.tasks) { const b = e.block; if (b.schedule?.kind === "times" && b.tz) blocks.push({ key: e.key, id: b.id, notePath: e.note.path, type: "task", taskKind: b.kind, graceMs: b.durationMs, schedule: b.schedule, tz: b.tz }); }

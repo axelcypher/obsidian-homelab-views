@@ -4,6 +4,7 @@ import { BACKUP_SYSTEMS, BackupSystem } from "../model/backup";
 import { isObject } from "../model/check";
 import { ENERGY_KINDS, ENERGY_STATUSES, EnergyKind } from "../model/energy";
 import { ENTRIES } from "../model/network";
+import { HA_KINDS, HA_STATES, HaKind } from "../model/ha";
 import { TASK_KINDS, TASK_RUNNERS, TaskKind, TaskRunnerKind } from "../model/tasks";
 
 export interface CommonOptions {
@@ -48,6 +49,7 @@ export interface CardBlockOptions {
 	tasks: boolean;
 	app: boolean;
 	energy: boolean;
+	ha: boolean;
 }
 
 export interface AppsOptions extends CommonOptions {
@@ -60,6 +62,24 @@ export interface EnergyOptions extends CommonOptions {
 	site?: string[];
 	kind?: EnergyKind[];
 	status?: string[];
+}
+
+export type HaGroup = "category" | "area" | "label" | "kind" | "note" | "none";
+export const HA_GROUPS: readonly HaGroup[] = ["category", "area", "label", "kind", "note", "none"];
+
+export interface HaOptions extends CommonOptions {
+	kind?: HaKind[];
+	/** area ids, names or aliases */
+	area?: string[];
+	category?: string[];
+	label?: string[];
+	labelMode: "any" | "all";
+	/** undefined = everything except orphaned */
+	state?: string[];
+	fixed: boolean;
+	deviations: boolean;
+	group: HaGroup;
+	show: ("table" | "matrix")[];
 }
 
 export interface Parsed<T> {
@@ -182,7 +202,7 @@ export function cardOptions(raw: unknown): Parsed<CardBlockOptions> {
 	const problems: string[] = [];
 	const o = asObject(raw, problems);
 	unknown(o, ["note", "show"], problems);
-	const show = strings(o.show, ["app", "energy", "network", "backup", "tasks"] as const, "show", problems);
+	const show = strings(o.show, ["app", "energy", "network", "backup", "tasks", "ha"] as const, "show", problems);
 	let note: string | undefined;
 	if (typeof o.note === "string") note = o.note.trim().replace(/^\[\[|\]\]$/g, "").split("|")[0];
 	// YAML reads an unquoted [[Note]] as a nested list
@@ -196,6 +216,7 @@ export function cardOptions(raw: unknown): Parsed<CardBlockOptions> {
 			tasks: show ? show.includes("tasks") : true,
 			app: show ? show.includes("app") : true,
 			energy: show ? show.includes("energy") : true,
+			ha: show ? show.includes("ha") : true,
 		},
 		problems,
 	};
@@ -228,6 +249,35 @@ export function energyOptions(raw: unknown): Parsed<EnergyOptions> {
 			site: sites.length ? sites : undefined,
 			kind: strings(o.kind, ENERGY_KINDS, "kind", problems),
 			status: strings(o.status, ENERGY_STATUSES, "status", problems),
+			path: path(o.path, problems),
+		},
+		problems,
+	};
+}
+
+function texts(v: unknown): string[] | undefined {
+	const out = list(v)
+		.map((x) => String(x).trim())
+		.filter(Boolean);
+	return out.length ? out : undefined;
+}
+
+export function haOptions(raw: unknown): Parsed<HaOptions> {
+	const problems: string[] = [];
+	const o = asObject(raw, problems);
+	unknown(o, ["kind", "area", "category", "label", "label-mode", "state", "fixed", "deviations", "group", "show", "path"], problems);
+	return {
+		opts: {
+			kind: strings(o.kind, HA_KINDS, "kind", problems),
+			area: texts(o.area),
+			category: texts(o.category),
+			label: texts(o.label),
+			labelMode: strings(o["label-mode"], ["any", "all"] as const, "label-mode", problems)?.[0] ?? "any",
+			state: strings(o.state, HA_STATES, "state", problems),
+			fixed: bool(o.fixed, "fixed", false, problems),
+			deviations: bool(o.deviations, "deviations", false, problems),
+			group: strings(o.group, HA_GROUPS, "group", problems)?.[0] ?? "kind",
+			show: strings(o.show, ["table", "matrix"] as const, "show", problems) ?? ["table"],
 			path: path(o.path, problems),
 		},
 		problems,
