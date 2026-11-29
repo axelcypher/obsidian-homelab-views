@@ -10,6 +10,7 @@ export * from "./model/ha";
 export * from "./model/ha-registry";
 export * from "./model/index";
 export * from "./model/tree";
+export * from "./model/flow";
 export * from "./schedule/time";
 export * from "./schedule/schedule";
 export * from "./schedule/overlaps";

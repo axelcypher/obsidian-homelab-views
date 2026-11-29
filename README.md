@@ -4,8 +4,8 @@
 > It is not published in the Obsidian community plugin directory.
 
 Renders the frontmatter of my homelab docs as readable cards, tables and a weekly
-schedule – without Dataview or Bases – and draws tree and structure views (`homelab-tree`, see
-below). It reads these frontmatter keys:
+schedule – without Dataview or Bases – and draws tree and structure views (`homelab-tree`) and
+flow diagrams (`homelab-flow`, see below). It reads these frontmatter keys:
 
 - **`backup`** – backup blocks, schema 1 (vault note
   `homelab-docs/projects/backup-ui/Frontmatter für Backups.md`)
@@ -212,7 +212,7 @@ number or `[[link]]` is reported; addresses and credentials get a hint where the
 ### `homelab-tree`
 
 A tree or structure view for the docs: folder and path layouts, Vault KV paths, hierarchies and "who
-reads what". It replaces ASCII trees and Mermaid flowcharts for trees. Unlike the other blocks it reads
+reads what". It replaces ASCII trees and Mermaid flowcharts for trees (flows: `homelab-flow`). Unlike the other blocks it reads
 no frontmatter: options (YAML) come first, then a line `---`, then the tree as an indented list.
 
 ````markdown
@@ -256,7 +256,61 @@ Branches open and close by clicking the row or the icon; “aufklappen”/“zuk
 all. Folders without their own icon show an open or closed folder. Problems (unknown options, colours,
 an indentation between two levels, a line without a name, `#word` that is no category) appear in the
 card with the line number inside the block. `scripts/validate-vault.mjs` checks every `homelab-tree`
-block under `homelab-docs/` as well.
+block as well.
+
+### `homelab-flow`
+
+A flow diagram for the docs: data flows, request paths, topologies – everything with cross-links that
+is no tree. It replaces Mermaid flowcharts and ASCII arrow sketches. Options (YAML) come first, then a
+line `---`, then node lines and connection lines in any order. The layout is computed (ELK, layered,
+orthogonal edges); the drawing uses the theme's colours, fonts and Lucide icons.
+
+````markdown
+```homelab-flow
+title: Zigbee und MQTT              # optional heading of the card
+direction: auto                     # auto (default) | right (rechts) | down (unten)
+mono: false                         # node names in monospace
+legend: true                        # false: no legend
+categories:                         # colour, legend label and icon per area (as in homelab-tree)
+  dev:    { color: orange, label: Geräte, icon: cpu }
+  broker: { color: grau, label: Broker, icon: radio }
+  use:    { color: blau, label: Abnehmer, icon: monitor }
+---
+SLZB-MR3U | `10.3.0.4` | Wandschrank #dev
+Mosquitto | `10.2.0.3:1883` #broker
+HA (mqtt) #use
+network-flow #use
+OPNsense | WAN (PPPoE)
+  wg1 WGpantheon | subnet pantheon
+  wg2 WGneon
+
+SLZB-MR3U -> Zigbee2MQTT -> Mosquitto
+Tasmota & HASS.Agent -> Mosquitto
+Mosquitto -> HA (mqtt) & network-flow | nur lesen
+Gatus ..> Mosquitto | Health-Check
+FRITZ!Box <-> wg1 WGpantheon
+```
+````
+
+- **Node line** – `Name [| Beschreibung [| weitere Zeile]] [#kategorie] [@leser] [!badge]`, the same
+  tokens as `homelab-tree`. Every further ` | ` starts a new description line. Lines indented below a
+  node make it a **group**: a labelled box around its members (groups can nest). The colour of a
+  group applies to its members unless they name their own.
+- **Connection line** – names joined by arrows with spaces around them: `->` solid, `..>` dashed
+  (occasional or optional), `<->` / `<..>` both ways (`-->`, `-.->`, `<-->`, `→`, `↔` work as well).
+  `A & B -> C` connects several names at once, chains `A -> B -> C` are fine. `| text` labels the
+  connection, `#kategorie` colours it. Connection lines don't change the grouping.
+- Names used only in connections become plain nodes; a node is the same node wherever its name
+  appears. Lines starting with `//` are comments, list markers `- ` / `* ` are ignored.
+- `` `code` `` and `[[links]]` work in names, descriptions and labels.
+
+`auto` lays the flow out left to right while it fits the width (shrunk to at most 90 %), otherwise top
+to bottom; it re-checks when the pane is resized. A drawing still too wide at 80 % scrolls sideways
+(on a phone it starts in the middle). Hovering a node highlights its connections, clicking pins that.
+Problems (unknown options, `#word` that is no category, an arrow with an empty side, a declared node
+without any connection, a group connected to its own member, @/! on a connection) appear in the card
+with the line number inside the block. `scripts/validate-vault.mjs` checks every `homelab-flow` block
+as well.
 
 ### `homelab-ha`
 
@@ -355,8 +409,8 @@ variables only).
 ### Checking the vault
 
 `scripts/validate-vault.mjs` runs every frontmatter block of the vault (network-flow, backup, tasks,
-app, energy, ha, ha-registry) through the plugin's core and prints all issues (for `ha` it reads the
-headings of the note as well). It needs `npm ci && npm test` in the plugin
+app, energy, ha, ha-registry) and every `homelab-tree` and `homelab-flow` code block through the
+plugin's core and prints all issues (for `ha` it reads the headings of the note as well). It needs `npm ci && npm test` in the plugin
 checkout first (that builds `build/test/core.mjs`):
 
 ```bash

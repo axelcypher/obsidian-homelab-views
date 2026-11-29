@@ -18,14 +18,21 @@ import type { RenderEnv } from "../src/render/env";
 import { el } from "../src/render/dom";
 import { renderTree } from "../src/render/tree";
 import { parseTree, splitTreeSource, treeOptions } from "../src/model/tree";
+import { renderFlow } from "../src/render/flow";
+import { flowOptions, parseFlow } from "../src/model/flow";
 import { optionNotice } from "../src/render/common";
 import yaml from "js-yaml";
 
 declare const __RECORDS__: NoteRecord[];
 declare const __TREES__: { path: string; source: string }[];
+declare const __FLOWS__: { path: string; source: string }[];
 
 // Simplified Lucide icons (24×24, stroke), as Obsidian's setIcon would render them.
 const ICONS: Record<string, string> = {
+	cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
+	puzzle: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.47 2.5 2.5 0 1 1 3.01 3.01 1 1 0 0 0-.47 1.68l1.68 1.68a2.41 2.41 0 0 1 0 3.42l-1.68 1.68a1 1 0 0 1-1.68-.47 2.5 2.5 0 1 0-3.01 3.01 1 1 0 0 1 .47 1.68l-1.68 1.68a2.41 2.41 0 0 1-3.42 0L8.61 19.6a1 1 0 0 0-1.68.47 2.5 2.5 0 1 1-3.01-3.01 1 1 0 0 0 .47-1.68L2.7 13.7a2.41 2.41 0 0 1 0-3.42L4.39 8.6a1 1 0 0 1 1.68.47 2.5 2.5 0 1 0 3.01-3.01 1 1 0 0 1-.47-1.68L10.3 2.7a2.41 2.41 0 0 1 3.42 0z"/>',
+	radio: '<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>',
+	shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
 	server:
 		'<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
 	"app-window": '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/>',
@@ -120,6 +127,8 @@ const env: RenderEnv = {
 const index = buildIndex(__RECORDS__);
 const page = document.getElementById("page") as HTMLElement;
 const sizer = el(page, "div", "markdown-preview-sizer");
+/** Views that render asynchronously (homelab-flow) set this; data-ready waits for it. */
+let pending: Promise<unknown> = Promise.resolve();
 
 function header(title: string, props: [string, string][]) {
 	const head = el(sizer, "div", "mod-header");
@@ -201,6 +210,22 @@ else if (view === "tree" || view === "tree-error") {
 		if (params2.get("collapsed")) state.open = { "0": false };
 		renderTree(c, parseTree(body, opts, bodyLine), opts, env, state);
 	}
+} else if (view === "flow" || view === "flow-error") {
+	const file = view === "flow" ? "Beispiel-Fluss.md" : "Beispiel-Fluss-Fehler.md";
+	header(file.replace(/\.md$/, ""), [["tags", "beispiel"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "p", { text: "Flussansicht aus dem Codeblock homelab-flow; Knoten je Zeile, Verbindungen mit ->, Gruppen durch Einrückung." });
+	const jobs: Promise<void>[] = [];
+	for (const f of __FLOWS__.filter((f) => f.path === file)) {
+		const c = el(md, "div", "block-language-homelab-flow");
+		const { header: head, body, bodyLine } = splitTreeSource(f.source);
+		const { opts, problems } = flowOptions(head ? yaml.load(head) : null);
+		optionNotice(c, problems, env);
+		const state: Record<string, unknown> = {};
+		if (params.get("focus")) state.focus = params.get("focus");
+		jobs.push(renderFlow(c, parseFlow(body, opts, bodyLine), opts, env, state));
+	}
+	pending = Promise.all(jobs);
 } else if (view === "ha")
 	block("Home Assistant", "homelab-ha", (c) => renderHa(c, index.ha, index, env, haOptions(null).opts, {}));
 else if (view === "ha-matrix")
@@ -210,4 +235,4 @@ else if (view === "ha-deviations")
 else if (view === "energy")
 	block("Energiegeräte", "homelab-energy", (c) => renderEnergy(c, index.energy, index, env, energyOptions(null).opts, {}));
 
-document.body.setAttribute("data-ready", "1");
+void pending.then(() => document.body.setAttribute("data-ready", "1"));

@@ -1,11 +1,11 @@
 {
   "name": "axlc-homelab-views",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "description": "Renders the app, energy, Home Assistant, backup, tasks and network-flow frontmatter of the homelab docs as note cards, tables and a schedule timeline, plus collapsible tree views.",
   "main": "main.js",
   "scripts": {
-    "build": "tsc --noEmit && esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2020 --external:obsidian --external:electron --outfile=main.js",
+    "build": "tsc --noEmit && esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2020 --external:obsidian --external:electron --minify-whitespace --minify-syntax --outfile=main.js",
     "dev": "esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2020 --external:obsidian --external:electron --outfile=main.js --sourcemap=inline --watch",
     "pretest": "esbuild src/core.ts --bundle --format=esm --platform=neutral --target=es2020 --outfile=build/test/core.mjs",
     "test": "node --test \"test/*.test.mjs\"",
@@ -23,5 +23,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/axelcypher/obsidian-homelab-views.git"
+  },
+  "dependencies": {
+    "elkjs": "0.12.1"
   }
 }
