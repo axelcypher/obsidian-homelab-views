@@ -19,6 +19,9 @@ import { renderTree } from "./render/tree";
 import { parseTree, splitTreeSource, treeOptions } from "./model/tree";
 import { renderFlow } from "./render/flow";
 import { flowOptions, parseFlow } from "./model/flow";
+import { FirewallStore } from "./firewall-store";
+import { firewallOptions, hasFirewallRules, parseFirewall, splitFirewallSource } from "./model/firewall";
+import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 
 const HOVER_SOURCE = "axlc-homelab-views";
 
@@ -29,12 +32,13 @@ const ICON_FALLBACK: Record<string, string> = {
 	home: "house",
 };
 
-export const BLOCKS = ["homelab-backups", "homelab-schedule", "homelab-tasks", "homelab-network", "homelab-card", "homelab-apps", "homelab-energy", "homelab-ha", "homelab-tree", "homelab-flow"] as const;
+export const BLOCKS = ["homelab-backups", "homelab-schedule", "homelab-tasks", "homelab-network", "homelab-card", "homelab-apps", "homelab-energy", "homelab-ha", "homelab-tree", "homelab-flow", "homelab-firewall"] as const;
 type BlockKind = (typeof BLOCKS)[number];
 
 export default class HomelabViewsPlugin extends Plugin {
 	settings!: HomelabViewsSettings;
 	store!: HomelabStore;
+	firewall!: FirewallStore;
 	private injector!: CardInjector;
 	private scheduleCards = debounce(() => this.injector.refreshAll(), 80, true);
 	private resolvedOnce = false;
@@ -42,6 +46,7 @@ export default class HomelabViewsPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 		this.store = new HomelabStore(this.app, () => this.settings.rootFolder);
+		this.firewall = new FirewallStore(this.app, () => this.settings.rootFolder);
 		this.injector = new CardInjector(this);
 		this.addSettingTab(new HomelabViewsSettingTab(this.app, this));
 		this.registerHoverLinkSource(HOVER_SOURCE, { display: "Homelab Views", defaultMod: true });
@@ -62,6 +67,7 @@ export default class HomelabViewsPlugin extends Plugin {
 			metadataCache.on("changed", (file, data) => {
 				this.injector.noteContent(file.path, data);
 				this.store.fileChanged(file);
+				this.firewall.fileChanged(file, data);
 				this.scheduleCards();
 			}),
 		);
@@ -75,11 +81,18 @@ export default class HomelabViewsPlugin extends Plugin {
 				this.scheduleCards();
 			}),
 		);
-		this.registerEvent(vault.on("delete", (file) => this.store.fileRemoved(file.path)));
+		this.registerEvent(
+			vault.on("delete", (file) => {
+				this.store.fileRemoved(file.path);
+				this.firewall.fileRemoved(file.path);
+			}),
+		);
 		this.registerEvent(
 			vault.on("rename", (file, oldPath) => {
 				this.store.fileRemoved(oldPath);
 				if (file instanceof TFile) this.store.fileChanged(file);
+				if (file instanceof TFile) this.firewall.fileRenamed(file, oldPath);
+				else this.firewall.fileRemoved(oldPath);
 			}),
 		);
 		this.registerEvent(this.store.on("changed", () => this.scheduleCards()));
@@ -111,6 +124,7 @@ export default class HomelabViewsPlugin extends Plugin {
 	async saveSettings() {
 		await this.saveData(this.settings);
 		this.store.invalidate();
+		this.firewall.reset();
 		this.injector.refreshAll();
 	}
 
@@ -162,6 +176,7 @@ export default class HomelabViewsPlugin extends Plugin {
 	renderBlock(kind: BlockKind, source: string, container: HTMLElement, sourcePath: string, state: ViewState): void {
 		if (kind === "homelab-tree") return this.renderTreeBlock(source, container, sourcePath, state);
 		if (kind === "homelab-flow") return flowBlock(this, source, container, sourcePath, state);
+		if (kind === "homelab-firewall") return firewallBlock(this, source, container, sourcePath, state);
 		let raw: unknown = null;
 		try {
 			raw = source.trim() ? parseYaml(source) : null;
@@ -283,6 +298,33 @@ function flowBlock(plugin: HomelabViewsPlugin, source: string, container: HTMLEl
 	void renderFlow(container, parseFlow(body, opts, bodyLine), opts, env, state);
 }
 
+/**
+ * `homelab-firewall`: with rule lines the rules of this place, without them all rules of the
+ * folder (`path`) or those naming an alias (`touches`).
+ */
+function firewallBlock(plugin: HomelabViewsPlugin, source: string, container: HTMLElement, sourcePath: string, state: ViewState): void {
+	const { header, body, bodyLine } = splitFirewallSource(source);
+	let raw: unknown = null;
+	try {
+		raw = header && header.trim() ? parseYaml(header) : null;
+	} catch (e) {
+		el(container, "div", { cls: "hv-root hv-notice is-error", text: `Die Optionen über --- sind kein gültiges YAML: ${(e as Error).message}` });
+		return;
+	}
+	const env = plugin.env(sourcePath);
+	const isView = !hasFirewallRules(body);
+	const { opts, problems } = firewallOptions(raw, isView);
+	optionNotice(container, problems, env);
+	if (!isView) {
+		const parsed = parseFirewall(body, opts, bodyLine);
+		renderFirewallBlock(container, parsed.rules, parsed.issues, plugin.store.indexForNote(sourcePath), env, opts, state);
+		return;
+	}
+	if (opts.path && isPrivatePath(opts.path)) return void el(container, "div", { cls: "hv-root hv-empty", text: "Private Notizen werden nicht gelesen." });
+	const folder = plugin.store.baseFolder(opts.path);
+	renderFirewallView(container, plugin.firewall.collection(folder), plugin.store.index(folder), env, opts, state);
+}
+
 /** One rendered code block; re-renders on frontmatter changes and once a minute. */
 class HomelabBlock extends MarkdownRenderChild {
 	private state: ViewState = {};
@@ -302,6 +344,11 @@ class HomelabBlock extends MarkdownRenderChild {
 		// A tree depends only on its own source; no refresh (keeps focus and scroll while reading).
 		if (this.kind === "homelab-tree" || this.kind === "homelab-flow") return;
 		this.registerEvent(this.plugin.store.on("changed", () => this.render()));
+		// Rules come from other notes; a block with own rule lines needs only the frontmatter (addresses)
+		if (this.kind === "homelab-firewall") {
+			if (!hasFirewallRules(splitFirewallSource(this.source).body)) this.registerEvent(this.plugin.firewall.on("changed", () => this.render()));
+			return;
+		}
 		this.registerInterval(window.setInterval(() => this.render(), 60_000));
 	}
 

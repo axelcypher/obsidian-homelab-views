@@ -14,3 +14,4 @@ export * from "./model/flow";
 export * from "./schedule/time";
 export * from "./schedule/schedule";
 export * from "./schedule/overlaps";
+export * from "./model/firewall";

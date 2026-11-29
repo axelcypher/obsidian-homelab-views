@@ -2,7 +2,7 @@
  * Visual test harness: renders the plugin's views with the fixture notes in a
  * page that imitates Obsidian's reading view. Parameters:
  *   ?view=card-vm|card-app|card-pbs|card-firewall|card-switch|card-error|card-energy|card-ha|card-ha-scripts|card-ha-registry|
- *         backups|schedule|network|energy|ha|ha-matrix|ha-deviations|tree|tree-error
+ *         backups|schedule|network|energy|ha|ha-matrix|ha-deviations|tree|tree-error|flow|firewall (&file=<fixture>)
  *   &theme=light|dark   &now=2026-11-26T15:00:00+01:00
  */
 import { buildIndex, NoteRecord, noteRef } from "../src/core";
@@ -22,10 +22,13 @@ import { renderFlow } from "../src/render/flow";
 import { flowOptions, parseFlow } from "../src/model/flow";
 import { optionNotice } from "../src/render/common";
 import yaml from "js-yaml";
+import { FwBlockRecord, collectFirewall, findFirewallBlocks, firewallOptions, hasFirewallRules, parseFirewall, splitFirewallSource } from "../src/model/firewall";
+import { renderFirewallBlock, renderFirewallView } from "../src/render/firewall";
 
 declare const __RECORDS__: NoteRecord[];
 declare const __TREES__: { path: string; source: string }[];
 declare const __FLOWS__: { path: string; source: string }[];
+declare const __TEXTS__: { path: string; text: string }[];
 
 // Simplified Lucide icons (24×24, stroke), as Obsidian's setIcon would render them.
 const ICONS: Record<string, string> = {
@@ -232,7 +235,35 @@ else if (view === "ha-matrix")
 	block("Home Assistant", "homelab-ha", (c) => renderHa(c, index.ha, index, env, haOptions({ show: ["matrix", "table"], group: "category", kind: "automation" }).opts, {}));
 else if (view === "ha-deviations")
 	block("Abweichungen", "homelab-ha", (c) => renderHa(c, index.ha, index, env, haOptions({ deviations: true, group: "none" }).opts, {}));
-else if (view === "energy")
+else if (view === "firewall" || view === "firewall-app") {
+	const file = params.get("file") ?? (view === "firewall" ? "Beispiel-Firewall-Regeln.md" : "Beispiel-App.md");
+	header(file.replace(/\.md$/, ""), [["tags", "beispiel"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "p", { text: "Firewall-Regeln aus Codeblöcken homelab-firewall: mit Regelzeilen die Regeln dieser Stelle, ohne die Sammelkarte." });
+	const records: FwBlockRecord[] = [];
+	for (const t of __TEXTS__)
+		for (const b of findFirewallBlocks(t.text)) {
+			const { header: head, body, bodyLine } = splitFirewallSource(b.source);
+			if (!hasFirewallRules(body)) continue;
+			const { opts, problems } = firewallOptions(head ? yaml.load(head) : null, false);
+			records.push({ path: t.path, line: b.line, heading: b.heading, opts, problems, parsed: parseFirewall(body, opts, bodyLine) });
+		}
+	const collection = collectFirewall(records);
+	const own = __TEXTS__.find((t) => t.path === file);
+	for (const b of own ? findFirewallBlocks(own.text) : []) {
+		if (b.heading) el(md, "h2", { text: b.heading });
+		const c = el(md, "div", "block-language-homelab-firewall");
+		const { header: head, body, bodyLine } = splitFirewallSource(b.source);
+		const isView = !hasFirewallRules(body);
+		const { opts, problems } = firewallOptions(head ? yaml.load(head) : null, isView);
+		optionNotice(c, problems, env);
+		if (isView) renderFirewallView(c, collection, index, env, opts, {});
+		else {
+			const parsed = parseFirewall(body, opts, bodyLine);
+			renderFirewallBlock(c, parsed.rules, parsed.issues, index, env, opts, {});
+		}
+	}
+} else if (view === "energy")
 	block("Energiegeräte", "homelab-energy", (c) => renderEnergy(c, index.energy, index, env, energyOptions(null).opts, {}));
 
 void pending.then(() => document.body.setAttribute("data-ready", "1"));

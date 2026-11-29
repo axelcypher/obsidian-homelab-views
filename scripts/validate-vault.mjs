@@ -1,5 +1,5 @@
 // Prüft alle Frontmatter-Blöcke (network-flow, backup, tasks, app, energy, ha, ha-registry) im Vault mit dem Kern
-// des Plugins Homelab Views, dazu alle Codeblöcke homelab-tree und homelab-flow. Aufruf:
+// des Plugins Homelab Views, dazu alle Codeblöcke homelab-tree, homelab-flow und homelab-firewall. Aufruf:
 //   HV_PLUGIN=<Pfad zum Checkout von obsidian-homelab-views> node validate_vault.mjs <vault-root oder homelab-docs/docs> [--overlaps]
 // Voraussetzung im Plugin-Checkout: npm ci && npm test (erzeugt build/test/core.mjs).
 // Letzte Zeile muss "issues 0" zeigen. Ordner _privat/_private werden übersprungen.
@@ -51,12 +51,28 @@ for (const i of (idx.issues ?? [])) { issues++; console.log("ISSUE", JSON.string
 // homelab-tree und homelab-flow: Optionen und Inhalt jedes Codeblocks (Zeilen relativ zum Block).
 let trees = 0;
 let flows = 0;
+let fwRules = 0;
+const fwRecords = [];
 if (core.parseTree) {
   const treeWalk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
     if (e.name.startsWith("_priv") || e.name.startsWith(".")) continue;
     const p = path.join(d, e.name);
     if (e.isDirectory()) treeWalk(p); else if (e.name.endsWith(".md")) {
       const t = fs.readFileSync(p, "utf8");
+      // homelab-firewall: Regelzeilen jedes Blocks, Dubletten über alle Notizen (unten)
+      if (core.findFirewallBlocks && t.includes("```homelab-firewall")) {
+        const rel = path.relative(root, p);
+        for (const b of core.findFirewallBlocks(t)) {
+          const src = core.splitFirewallSource(b.source);
+          const isView = !core.hasFirewallRules(src.body);
+          let raw = null; const problems = [];
+          try { raw = src.header && src.header.trim() ? yaml.load(src.header) : null; } catch (err) { problems.push(`Optionen kein YAML: ${err.message}`); }
+          const o = core.firewallOptions(raw, isView);
+          problems.push(...o.problems);
+          if (isView) { for (const msg of problems) { issues++; console.log("ISSUE", rel, "homelab-firewall", `Zeile ${b.line}`, msg); } continue; }
+          fwRecords.push({ path: rel, line: b.line, heading: b.heading, opts: o.opts, problems, parsed: core.parseFirewall(src.body, o.opts, src.bodyLine) });
+        }
+      }
       for (const m of t.matchAll(/^```homelab-(tree|flow)\r?\n([\s\S]*?)^```/gm)) {
         const kind = `homelab-${m[1]}`;
         if (m[1] === "flow" && !core.parseFlow) continue;
@@ -82,7 +98,17 @@ if (core.parseTree) {
     } } };
   treeWalk(path.resolve(docs, ".."));
 }
-console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "ha entries", (idx.ha ?? []).length, "ha-registry", (idx.haRegistries ?? []).length, "ha deviations", deviations, "tree blocks", trees, "flow blocks", flows, "issues", issues);
+// Firewall-Regeln: Warnungen (z. B. fehlender @ZWECK) zählen wie bei den Frontmatter-Blöcken als Issue.
+if (core.collectFirewall) {
+  const fw = core.collectFirewall(fwRecords);
+  fwRules = fw.entries.length;
+  for (const pr of fw.problems) for (const i of pr.issues) {
+    issues++;
+    const line = /^Zeile (\d+)$/.exec(i.field);
+    console.log("ISSUE", pr.path, "homelab-firewall", line ? `Zeile ${pr.line + Number(line[1])}` : `Block Zeile ${pr.line}`, i.message);
+  }
+}
+console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "ha entries", (idx.ha ?? []).length, "ha-registry", (idx.haRegistries ?? []).length, "ha deviations", deviations, "tree blocks", trees, "flow blocks", flows, "firewall rules", fwRules, "issues", issues);
 if (process.argv[3] === "--overlaps") {
   const blocks = [];
   for (const e of idx.tasks) { const b = e.block; if (b.schedule?.kind === "times" && b.tz) blocks.push({ key: e.key, id: b.id, notePath: e.note.path, type: "task", taskKind: b.kind, graceMs: b.durationMs, schedule: b.schedule, tz: b.tz }); }

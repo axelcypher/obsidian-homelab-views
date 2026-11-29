@@ -4,8 +4,8 @@
 > It is not published in the Obsidian community plugin directory.
 
 Renders the frontmatter of my homelab docs as readable cards, tables and a weekly
-schedule – without Dataview or Bases – and draws tree and structure views (`homelab-tree`) and
-flow diagrams (`homelab-flow`, see below). It reads these frontmatter keys:
+schedule – without Dataview or Bases – and draws tree and structure views (`homelab-tree`),
+flow diagrams (`homelab-flow`) and firewall rule tables (`homelab-firewall`, see below). It reads these frontmatter keys:
 
 - **`backup`** – backup blocks, schema 1 (vault note
   `homelab-docs/projects/backup-ui/Frontmatter für Backups.md`)
@@ -29,7 +29,9 @@ code block, one note per card).
 All schemas are implemented strictly, including their validation: unknown fields, missing
 required fields, wrong types and invalid values are shown per block with the field path and the
 reason. The plugin only **reads** frontmatter from Obsidian's metadata cache; it never writes to
-notes. Folders named `_privat` or `_private` are never read. All UI text is German.
+notes. Folders named `_privat` or `_private` are never read. All UI text is German. The one
+exception to "frontmatter only" is `homelab-firewall`: its rules live in code blocks in the note
+text, so the collection view reads note text (Obsidian's cached read).
 
 ## Note card
 
@@ -319,6 +321,64 @@ without any connection, a group connected to its own member, @/! on a connection
 with the line number inside the block. `scripts/validate-vault.mjs` checks every `homelab-flow` block
 as well.
 
+### `homelab-firewall`
+
+OPNsense filter rules, documented where they belong: in the section of the app or infrastructure note
+the rule serves (for example „Netz und Firewall“), not in the frontmatter and not in the note card. A
+block **with rule lines** defines rules and shows them there as a table; a block **without rule lines**
+is a view that collects the rules of all notes (the master list in the firewall docs) or only those that
+name an alias, address or network.
+
+````markdown
+```homelab-firewall
+title: Von außen erreichbar         # optional heading
+interface: WAN                      # interfaces for lines without own interface
+---
+329 | TCP | PASS | any > svc_minecraft:tcp_minecraft @JAVA
+341 | UDP | PASS | any > svc_minecraft:udp_minecraft_bedrock @BEDROCK | Bedrock-Clients
+127 | TCP | PASS | Firewall > 10.8.0.15:25565 @GAME | alter Weg !aus
+LANcarbon,LANlithium 11 | UDP | PASS | any > 224.0.0.251:5353 @mDNS
+LANberyllium,LANcarbon 111 | ANY | PASS | any > !net_local via WAN_PPPOE @INTERNET !log
+* 1 | ANY | PASS | 10.6.0.40 > any via VPNJAPAN_EXIT_VPNV4 @PIA_JAPAN !aus
+```
+````
+
+Per line, like the OPNsense description scheme `PROTO | PASS | Quelle > Ziel@ZWECK` but with the real
+values of the rule: `[Interfaces] Seq | Proto | Aktion | Quelle > Ziel[:Port] [via Gateway] [@ZWECK] [| Notiz]`.
+
+- **Interfaces** comma-separated before the sequence (OPNsense description names: `WAN`, `LANoxygen`,
+  `LANservers` …); `*` is a floating rule without interface. Several interfaces or none make a floating
+  rule, one interface listed in the view option `groups` a group rule, else an interface rule – the
+  three evaluation stages of OPNsense.
+- **Proto** `ANY`, `TCP`, `UDP`, `TCP/UDP`, `ICMP`, `ICMPv6`, `IGMP`, `ESP`, `AH`, `GRE`, …;
+  **Aktion** `PASS`, `BLOCK`, `REJECT`.
+- **Quelle/Ziel** `any`, `Firewall` (this firewall), an interface name for its net (`LANfluorite`), an
+  alias (`vm_docker`, `net_oxygen`), an address or a network; several comma-separated, `!` in front
+  negates (`!net_local`). Ports after `:` – number, range `51825-51826`, service name (`domain`, `https`,
+  shown as number) or port alias; only with TCP/UDP. IPv6 with port in brackets.
+- **Markers** at the end: `!aus` disabled (row dimmed), `!log`, `!v6`, `!v46` (default IPv4).
+  `// …` lines are comments; `\|` and `\!` keep the character.
+- Addresses and networks are resolved through `network-flow`: `10.3.0.4` shows the device that has the
+  address (linked to its note), `net_<name>` and interface names show the subnet in the tooltip. Alias
+  contents are not repeated.
+
+The view takes YAML options only (no `---` needed):
+
+```yaml
+groups: [LANservers]   # interface groups (single-interface rules on them are group rules)
+group: stage           # stage (default: Floating, groups, each interface) | interface | note | none
+touches: vm_homeassistant   # only rules whose source, destination or port names one of these
+interface: [WAN]       # only rules on these interfaces (floating rules without interface count)
+action: [block]        # only these actions
+disabled: true         # false hides disabled rules
+path: homelab-docs/docs     # folder filter
+```
+
+The view has filter chips (action, state, stage, interface), a search, counts and a link per rule to the
+note and heading where it is defined. Problems per line (unknown protocol, port with ICMP, missing
+`@ZWECK` as warning, the same rule documented twice) appear below the table and in
+`scripts/validate-vault.mjs`, which checks every `homelab-firewall` block.
+
 ### `homelab-ha`
 
 All `ha` entries as a table: name (linked to its heading) with entity, kind, area, category, labels,
@@ -409,13 +469,13 @@ default theme variables, so the styles can be checked outside Obsidian.
 
 Source layout: `src/model` (parsers and validators), `src/schedule` (time zones, next run,
 occurrences, overlaps), `src/render` (DOM renderers, no Obsidian dependency), `src/main.ts`,
-`src/store.ts`, `src/inject.ts`, `src/settings.ts` (Obsidian glue), `styles.css` (Obsidian CSS
+`src/store.ts`, `src/firewall-store.ts`, `src/inject.ts`, `src/settings.ts` (Obsidian glue), `styles.css` (Obsidian CSS
 variables only).
 
 ### Checking the vault
 
 `scripts/validate-vault.mjs` runs every frontmatter block of the vault (network-flow, backup, tasks,
-app, energy, ha, ha-registry) and every `homelab-tree` and `homelab-flow` code block through the
+app, energy, ha, ha-registry) and every `homelab-tree`, `homelab-flow` and `homelab-firewall` code block through the
 plugin's core and prints all issues (for `ha` it reads the headings of the note as well). It needs `npm ci && npm test` in the plugin
 checkout first (that builds `build/test/core.mjs`):
 
