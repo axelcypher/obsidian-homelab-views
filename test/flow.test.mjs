@@ -48,6 +48,14 @@ describe("homelab-flow: options", () => {
 		assert.match(bad.problems[0], /direction muss/);
 	});
 
+	test("dashed: legend text for dashed connections, false hides it", () => {
+		assert.equal(flowOptions(null).opts.dashed, "gelegentlich oder optional");
+		assert.equal(flowOptions({ dashed: "offen oder trägt nicht" }).opts.dashed, "offen oder trägt nicht");
+		assert.equal(flowOptions({ dashed: false }).opts.dashed, false);
+		const bad = flowOptions({ dashed: 3 });
+		assert.match(bad.problems[0], /dashed muss/);
+	});
+
 	test("shares title, mono, categories and legend with homelab-tree; rejects unknown keys", () => {
 		const { opts, problems } = flowOptions({ title: "X", mono: true, legend: false, categories: { db: { color: "grün", label: "DB" } }, rankdir: "LR" });
 		assert.equal(opts.title, "X");

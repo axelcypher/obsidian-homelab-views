@@ -38,6 +38,8 @@ export interface FlowOptions {
 	mono: boolean;
 	categories: TreeCategory[];
 	legend: boolean;
+	/** Legend text for dashed connections ("gestrichelt: …"); false hides the entry. */
+	dashed: string | false;
 }
 
 export interface FlowNode {
@@ -85,7 +87,7 @@ export interface ParsedFlow {
 	groups: number;
 }
 
-const OPTION_KEYS = ["title", "direction", "mono", "categories", "legend"];
+const OPTION_KEYS = ["title", "direction", "mono", "categories", "legend", "dashed"];
 const DIRECTIONS: Record<string, FlowDirection> = {
 	auto: "auto",
 	right: "right",
@@ -98,9 +100,12 @@ const DIRECTIONS: Record<string, FlowDirection> = {
 	tb: "down",
 };
 
+/** What dashed connections mean unless the block says otherwise (option `dashed`). */
+export const DEFAULT_DASHED = "gelegentlich oder optional";
+
 /** Options of a `homelab-flow` block (the YAML part above `---`). */
 export function flowOptions(raw: unknown): { opts: FlowOptions; problems: string[] } {
-	const opts: FlowOptions = { direction: "auto", mono: false, categories: [], legend: true };
+	const opts: FlowOptions = { direction: "auto", mono: false, categories: [], legend: true, dashed: DEFAULT_DASHED };
 	if (raw === null || raw === undefined) return { opts, problems: [] };
 	if (!isObject(raw)) return { opts, problems: ["Optionen über der Zeile --- müssen YAML-Schlüssel sein, z. B. title: Datenfluss"] };
 	const problems: string[] = [];
@@ -120,6 +125,10 @@ export function flowOptions(raw: unknown): { opts: FlowOptions; problems: string
 		if (v) opts.direction = v;
 		else problems.push(`direction muss auto, right (rechts) oder down (unten) sein, ist ${JSON.stringify(d)}`);
 	}
+	const dl = raw.dashed;
+	if (dl === false) opts.dashed = false;
+	else if (typeof dl === "string" && dl.trim()) opts.dashed = dl.trim();
+	else if (dl !== undefined && dl !== null) problems.push(`dashed muss ein Text (Bedeutung gestrichelter Verbindungen) oder false sein, ist ${JSON.stringify(dl)}`);
 	return { opts, problems };
 }
 

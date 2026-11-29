@@ -532,7 +532,7 @@ function descendants(n: FlowNode, ids: Map<string, FlowNode>): string[] {
 
 function legend(card: HTMLElement, flow: ParsedFlow, opts: FlowOptions, env: RenderEnv): void {
 	const cats = opts.categories.filter((c) => c.label || flow.usedCategories.has(c.key));
-	const dashed = flow.edges.some((e) => e.dashed);
+	const dashed = opts.dashed !== false && flow.edges.some((e) => e.dashed);
 	if (!opts.legend || (!cats.length && !dashed)) return;
 	const box = el(card, "div", "hv-tree-legend hv-flow-legend");
 	const g = el(box, "div", "hv-tree-legend-group");
@@ -548,6 +548,6 @@ function legend(card: HTMLElement, flow: ParsedFlow, opts: FlowOptions, env: Ren
 		const item = el(wrap, "span", "hv-tree-legend-item hv-flow-legend-dashed");
 		const s = svg(item, "svg", { width: "22", height: "8", viewBox: "0 0 22 8", "aria-hidden": "true" });
 		svg(s, "line", { x1: "1", y1: "4", x2: "21", y2: "4", class: "hv-flow-legend-line" });
-		el(item, "span", { text: "gestrichelt: gelegentlich oder optional" });
+		el(item, "span", { text: `gestrichelt: ${opts.dashed}` });
 	}
 }

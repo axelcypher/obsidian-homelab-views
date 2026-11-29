@@ -271,6 +271,7 @@ title: Zigbee und MQTT              # optional heading of the card
 direction: auto                     # auto (default) | right (rechts) | down (unten)
 mono: false                         # node names in monospace
 legend: true                        # false: no legend
+dashed: gelegentlich oder optional  # meaning of dashed connections in the legend (default); false hides it
 categories:                         # colour, legend label and icon per area (as in homelab-tree)
   dev:    { color: orange, label: Geräte, icon: cpu }
   broker: { color: grau, label: Broker, icon: radio }
