@@ -21,4 +21,4 @@ backup:
 ---
 # Beispiel-Gameserver
 
-Erfundene Beispieldaten (Zeitplan als Intervall) für [[Beispiel Dataview]] und [[Beispiel Bases]].
+Erfundene Beispieldaten (Zeitplan als Intervall) für die Homelab Views.

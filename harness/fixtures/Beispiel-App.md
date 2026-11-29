@@ -55,4 +55,4 @@ backup:
 ---
 # Beispiel-App
 
-Erfundene Beispieldaten für [[Beispiel Dataview]] und [[Beispiel Bases]].
+Erfundene Beispieldaten für die Homelab Views.
