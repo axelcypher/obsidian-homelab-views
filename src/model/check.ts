@@ -10,6 +10,12 @@ export interface Issue {
 	field: string;
 	message: string;
 	severity: Severity;
+	/**
+	 * Set on `ha` warnings that describe the live state of Home Assistant (naming scheme, old
+	 * category, „Raum vor Funktion“, missing labels) rather than a mistake in the docs. They
+	 * show like every warning; scripts/validate-vault.mjs lists them apart from the issues.
+	 */
+	deviation?: boolean;
 }
 
 export type Raw = Record<string, unknown>;

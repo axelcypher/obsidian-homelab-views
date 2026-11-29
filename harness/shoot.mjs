@@ -14,9 +14,9 @@ const only = process.argv.slice(3);
 fs.mkdirSync(outDir, { recursive: true });
 
 const page = pathToFileURL(path.join(here, "out", "index.html")).href;
-const desktop = ["card-vm", "card-app", "card-energy", "backups", "schedule", "tasks", "network", "energy", "tree"];
-const extra = ["card-pbs", "card-firewall", "card-switch", "card-gallery", "card-error", "card-game", "card-cluster", "card-zigbee", "backups-flat", "tree-error"];
-const phone = ["card-vm", "card-app", "card-energy", "backups", "schedule", "tasks", "network", "energy", "tree"];
+const desktop = ["card-vm", "card-app", "card-energy", "card-ha", "backups", "schedule", "tasks", "network", "energy", "ha", "tree"];
+const extra = ["card-pbs", "card-firewall", "card-switch", "card-gallery", "card-error", "card-game", "card-cluster", "card-zigbee", "backups-flat", "tree-error", "card-ha-scripts", "card-ha-registry", "ha-matrix", "ha-deviations"];
+const phone = ["card-vm", "card-app", "card-energy", "card-ha", "backups", "schedule", "tasks", "network", "energy", "ha", "tree"];
 
 const jobs = [];
 for (const view of [...desktop, ...extra]) for (const theme of ["light", "dark"]) jobs.push({ view, theme, width: 900, name: `${view}-${theme}` });

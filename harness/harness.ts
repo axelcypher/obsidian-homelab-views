@@ -1,7 +1,8 @@
 /**
  * Visual test harness: renders the plugin's views with the fixture notes in a
  * page that imitates Obsidian's reading view. Parameters:
- *   ?view=card-vm|card-app|card-pbs|card-firewall|card-switch|card-error|card-energy|backups|schedule|network|energy|tree|tree-error
+ *   ?view=card-vm|card-app|card-pbs|card-firewall|card-switch|card-error|card-energy|card-ha|card-ha-scripts|card-ha-registry|
+ *         backups|schedule|network|energy|ha|ha-matrix|ha-deviations|tree|tree-error
  *   &theme=light|dark   &now=2026-11-26T15:00:00+01:00
  */
 import { buildIndex, NoteRecord, noteRef } from "../src/core";
@@ -11,7 +12,8 @@ import { renderSchedule } from "../src/render/schedule";
 import { renderTasks } from "../src/render/tasks";
 import { renderNetwork } from "../src/render/network";
 import { renderEnergy } from "../src/render/energy";
-import { backupsOptions, energyOptions, networkOptions, scheduleOptions, tasksOptions } from "../src/render/options";
+import { renderHa } from "../src/render/ha";
+import { backupsOptions, energyOptions, haOptions, networkOptions, scheduleOptions, tasksOptions } from "../src/render/options";
 import type { RenderEnv } from "../src/render/env";
 import { el } from "../src/render/dom";
 import { renderTree } from "../src/render/tree";
@@ -68,6 +70,15 @@ const ICONS: Record<string, string> = {
 	eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
 	bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
 	monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+	home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+	"scroll-text": '<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>',
+	"toggle-left": '<rect width="20" height="12" x="2" y="6" rx="6" ry="6"/><circle cx="8" cy="12" r="2"/>',
+	timer: '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+	palette: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+	group: '<path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/>',
+	"drafting-compass": '<path d="m12.99 6.74 1.93 3.44"/><path d="M19.136 12a10 10 0 0 1-14.271 0"/><path d="m21 21-2.16-3.84"/><path d="m3 21 8.02-14.26"/><circle cx="12" cy="5" r="2"/>',
+	braces: '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
+	"list-checks": '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
 };
 
 const params = new URLSearchParams(location.search);
@@ -156,6 +167,9 @@ const cards: Record<string, string> = {
 	"card-cluster": "Beispiel-Cluster.md",
 	"card-zigbee": "Beispiel-Zigbee.md",
 	"card-energy": "Beispiel-PV-Anlage.md",
+	"card-ha": "Beispiel-HA-Automationen.md",
+	"card-ha-scripts": "Beispiel-HA-Skripte.md",
+	"card-ha-registry": "Beispiel-HA-Benennung.md",
 };
 
 if (cards[view]) card(cards[view]);
@@ -187,7 +201,13 @@ else if (view === "tree" || view === "tree-error") {
 		if (params2.get("collapsed")) state.open = { "0": false };
 		renderTree(c, parseTree(body, opts, bodyLine), opts, env, state);
 	}
-} else if (view === "energy")
+} else if (view === "ha")
+	block("Home Assistant", "homelab-ha", (c) => renderHa(c, index.ha, index, env, haOptions(null).opts, {}));
+else if (view === "ha-matrix")
+	block("Home Assistant", "homelab-ha", (c) => renderHa(c, index.ha, index, env, haOptions({ show: ["matrix", "table"], group: "category", kind: "automation" }).opts, {}));
+else if (view === "ha-deviations")
+	block("Abweichungen", "homelab-ha", (c) => renderHa(c, index.ha, index, env, haOptions({ deviations: true, group: "none" }).opts, {}));
+else if (view === "energy")
 	block("Energiegeräte", "homelab-energy", (c) => renderEnergy(c, index.energy, index, env, energyOptions(null).opts, {}));
 
 document.body.setAttribute("data-ready", "1");

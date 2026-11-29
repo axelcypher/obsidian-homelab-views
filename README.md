@@ -5,7 +5,7 @@
 
 Renders the frontmatter of my homelab docs as readable cards, tables and a weekly
 schedule – without Dataview or Bases – and draws tree and structure views (`homelab-tree`, see
-below). It reads five frontmatter keys:
+below). It reads these frontmatter keys:
 
 - **`backup`** – backup blocks, schema 1 (vault note
   `homelab-docs/projects/backup-ui/Frontmatter für Backups.md`)
@@ -17,6 +17,10 @@ below). It reads five frontmatter keys:
   `homelab-docs/projects/homelab-views/Frontmatter für App-Steckbriefe.md`)
 - **`energy`** – devices of the energy system (inverters, batteries, meters, wallboxes) and their
   gateways, schema 1 (vault note `homelab-docs/projects/homelab-views/Frontmatter für Energiegeräte.md`)
+- **`ha`** – Home Assistant configs (automations, scripts, helpers, timers, scenes, groups, blueprints,
+  template entities), schema 1, with **`ha-registry`** as the basis for checking them (areas, categories
+  per scope, labels; exactly one note) (vault note
+  `homelab-docs/projects/homelab-views/Frontmatter für HA-Configs.md`)
 
 All schemas are implemented strictly, including their validation: unknown fields, missing
 required fields, wrong types and invalid values are shown per block with the field path and the
@@ -25,7 +29,7 @@ notes. Folders named `_privat` or `_private` are never read. All UI text is Germ
 
 ## Note card
 
-Every note with `app`, `energy`, `backup`, `network-flow` or `tasks` frontmatter shows a card view of its own data at the
+Every note with `app`, `energy`, `ha`, `backup`, `network-flow` or `tasks` frontmatter shows a card view of its own data at the
 top (or bottom) of the note, in reading view and Live Preview:
 
 - **App profile** (`app`): what the app is for, platform (k3s, Docker, HA add-on, host) and status,
@@ -42,6 +46,18 @@ top (or bottom) of the note, in reading view and Live Preview:
   the apps that read the device as links, and the access paths: protocol badge (Modbus TCP, Modbus RTU
   over TCP, RS485, Speedwire, HTTP(S)), port, unit, function code, read or read-write, switched off,
   date of the last read test, note, and an “öffnen” link for HTTP(S) when the address is known.
+- **Home Assistant** (`ha`): a section “Home Assistant” with the count per kind and one card per entry: an
+  icon per kind, the name as a link to its heading in the note (`section`, else the name) – for
+  automations split into **area › trigger@STATE → target@STATE** with the states as small badges –, the
+  kind (for helpers also Schalter, Text, Auswahl … from the entity domain), badges for disabled, orphaned,
+  planned, `fixed` (“festgelegt”), `hidden` and `legacy-name` (“Altname”), `what`, chips for area (with
+  alias), category, labels (colour from `ha-registry`), mode and source, entity and id (click to copy),
+  the blueprint (linked to its `kind: blueprint` entry) or package file, **“Verwendet von”** (entries that
+  name this one in `uses`, or use this blueprint) and collapsible details: triggers, prerequisites
+  (`uses`, linked when documented, dashed when they should be but are not), devices addressed by
+  `device_id`, known problems (open by default) and the last change with the Vibecode checkpoint.
+  The note with `ha-registry` shows the registry: areas, categories per scope (old ones dashed) and
+  labels, each with how many entries use it.
 
 - **Network:** machines and devices with their addresses (IP, subnet, guest interface, MAC –
   monospace, click to copy), host, cluster, **home subnet** (rule R1 of the vault note
@@ -242,6 +258,48 @@ an indentation between two levels, a line without a name, `#word` that is no cat
 card with the line number inside the block. `scripts/validate-vault.mjs` checks every `homelab-tree`
 block under `homelab-docs/` as well.
 
+### `homelab-ha`
+
+All `ha` entries as a table: name (linked to its heading) with entity, kind, area, category, labels,
+status, note and last change; sortable and grouped. Above it filter chips for kind, area, category and
+label (with counts; several chips of one row = or, rows combined = and) and a search over name, entity, id
+and `what`.
+
+````markdown
+```homelab-ha
+kind: [automation, script]       # default: all kinds
+area: [wohnzimmer, Küche]        # area id, name or alias
+category: Wohnzimmer
+label: [beleuchtung, prasenz_automation]
+label-mode: any                  # any (at least one label) | all
+state: [active, disabled]        # default: everything except orphaned
+fixed: true                      # only fixed behaviour
+deviations: true                 # only entries with warnings, with a column "Warum"
+group: kind                      # kind (default) | category | area | label | note | none
+show: [matrix, table]            # matrix: areas × labels, cells = automations; default [table]
+path: homelab-docs/docs/edge/home-assistant
+```
+````
+
+The matrix counts automations per area and label (respecting the other filters); clicking a cell filters
+the table to it. `deviations: true` replaces a hand-written list of naming deviations.
+
+Checks per entry: required fields by kind (`entity` except for blueprints, `id` for automations and
+scripts, the own path in `blueprint` for `kind: blueprint`), the entity domain fits the kind, an unquoted
+numeric `id`, `mode`/`triggers`/`blueprint` only where they exist, `source: package` needs `file`, unknown
+fields with hints (`alias` → name, `description` → what, `actions` → the YAML block belongs in the text).
+Warnings: the naming scheme `Bereich/Auslöser@ZUSTAND >> Ziel@ZUSTAND` for automations (single `>`,
+missing spaces around `>>`, more than one `>>`, spaces at the ends, a state not in capitals) and
+`Bereich/Name` for helpers, timers and groups, unless `legacy-name: true`; an automation without labels.
+With exactly one `ha-registry`: area, category (in the scope of the kind) and labels must exist there, an
+old category (`<scope>-legacy`) is reported, **Raum vor Funktion** (a room area takes its room category; a
+room category needs that room as area) and the area comes first in automation names. Across notes:
+duplicate entity, duplicate id per kind, duplicate blueprint path (errors); `uses` naming an automation,
+script, scene, timer, group or helper without an `ha` entry, a used blueprint without an entry, and a
+missing heading (warnings). Orphaned entries are not checked for naming. Warnings about the live state of
+Home Assistant (naming, old category, Raum vor Funktion, no labels) are marked as deviations:
+`scripts/validate-vault.mjs` lists them as `ABWEICHUNG` and does not count them as issues.
+
 ### `homelab-card`
 
 The card view placed by hand, for the current note or another one:
@@ -249,7 +307,7 @@ The card view placed by hand, for the current note or another one:
 ````markdown
 ```homelab-card
 note: "[[vm-docker-01]]"   # default: this note
-show: [app, energy, network, backup, tasks]   # default: all
+show: [app, energy, ha, network, backup, tasks]   # default: all
 ```
 ````
 
@@ -297,14 +355,16 @@ variables only).
 ### Checking the vault
 
 `scripts/validate-vault.mjs` runs every frontmatter block of the vault (network-flow, backup, tasks,
-app, energy) through the plugin's core and prints all issues. It needs `npm ci && npm test` in the plugin
+app, energy, ha, ha-registry) through the plugin's core and prints all issues (for `ha` it reads the
+headings of the note as well). It needs `npm ci && npm test` in the plugin
 checkout first (that builds `build/test/core.mjs`):
 
 ```bash
 HV_PLUGIN=<path to obsidian-homelab-views> node scripts/validate-vault.mjs <vault root or homelab-docs/docs> [--overlaps]
 ```
 
-The last line must show `issues 0`. `--overlaps` also lists schedule collisions of tasks with other
+The last line must show `issues 0`. Deviations of Home Assistant from the naming rules are printed as
+`ABWEICHUNG` lines and counted as `ha deviations`, not as issues. `--overlaps` also lists schedule collisions of tasks with other
 jobs for one week. Folders `_privat`/`_private` are skipped.
 
 ## Installation
