@@ -8,6 +8,7 @@ export * from "./model/app";
 export * from "./model/energy";
 export * from "./model/index";
 export * from "./model/tree";
+export * from "./model/flow";
 export * from "./schedule/time";
 export * from "./schedule/schedule";
 export * from "./schedule/overlaps";
