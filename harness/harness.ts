@@ -211,7 +211,7 @@ else if (view === "tree" || view === "tree-error") {
 		renderTree(c, parseTree(body, opts, bodyLine), opts, env, state);
 	}
 } else if (view === "flow" || view === "flow-error") {
-	const file = view === "flow" ? "Beispiel-Fluss.md" : "Beispiel-Fluss-Fehler.md";
+	const file = params.get("file") ?? (view === "flow" ? "Beispiel-Fluss.md" : "Beispiel-Fluss-Fehler.md");
 	header(file.replace(/\.md$/, ""), [["tags", "beispiel"]]);
 	const md = el(sizer, "div", "markdown-rendered");
 	el(md, "p", { text: "Flussansicht aus dem Codeblock homelab-flow; Knoten je Zeile, Verbindungen mit ->, Gruppen durch Einrückung." });

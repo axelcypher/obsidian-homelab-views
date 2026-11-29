@@ -49,8 +49,7 @@ extern #extern
 
 Claude Code / claude.ai -> Caddy und Traefik -> mcp-gateway
 Gatus ..> Caddy und Traefik | /healthz, ohne Key
-mcp-gateway -> proxmox_ & opnsense_ & k3s_ & fritzbox_
-mcp-gateway -> obsidian-vault_ & cloudflare_
+mcp-gateway -> mcp-stack & extern
 ```
 
 ```homelab-flow

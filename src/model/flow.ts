@@ -316,10 +316,19 @@ export function parseFlow(body: string, opts: FlowOptions, firstLine = 1): Parse
 	const ids = byId(nodes);
 	for (const n of nodes) n.color = colorOf(n.category) ?? inheritedColor(n, ids, colorOf);
 
+	// A node counts as connected when a connection touches it, a group around it (`A -> Gruppe`)
+	// or, for a group, one of its members. Only the outermost unconnected node is reported.
+	const touched = new Set(edges.flatMap((e) => [e.from, e.to]));
+	const connected = (n: FlowNode): boolean => {
+		for (let a: FlowNode | undefined = n, guard = 0; a && guard < nodes.length; a = a.parent ? ids.get(a.parent) : undefined, guard++)
+			if (touched.has(a.id)) return true;
+		return [...touched].some((t) => t !== n.id && isAncestor(n, ids.get(t)!, ids));
+	};
 	for (const n of nodes) {
-		if (!n.declared || n.children.length) continue;
-		if (!edges.some((e) => e.from === n.id || e.to === n.id))
-			issues.push({ field: `Zeile ${n.line}`, message: `„${n.name}“ hat keine Verbindung (Tippfehler im Namen einer Verbindung?)`, severity: "warning" });
+		if (!n.declared || connected(n)) continue;
+		const parent = n.parent ? ids.get(n.parent) : undefined;
+		if (parent && !connected(parent)) continue;
+		issues.push({ field: `Zeile ${n.line}`, message: `„${n.name}“ hat keine Verbindung (Tippfehler im Namen einer Verbindung?)`, severity: "warning" });
 	}
 	for (const e of edges) {
 		const a = ids.get(e.from)!;

@@ -295,18 +295,20 @@ FRITZ!Box <-> wg1 WGpantheon
 - **Node line** – `Name [| Beschreibung [| weitere Zeile]] [#kategorie] [@leser] [!badge]`, the same
   tokens as `homelab-tree`. Every further ` | ` starts a new description line. Lines indented below a
   node make it a **group**: a labelled box around its members (groups can nest). The colour of a
-  group applies to its members unless they name their own.
+  group applies to its members unless they name their own. A connection to the group's name
+  (`Gateway -> mcp-stack`) ends at the box; a group whose members have no connections of their own
+  is packed as a compact grid instead of one long row.
 - **Connection line** – names joined by arrows with spaces around them: `->` solid, `..>` dashed
   (occasional or optional), `<->` / `<..>` both ways (`-->`, `-.->`, `<-->`, `→`, `↔` work as well).
   `A & B -> C` connects several names at once, chains `A -> B -> C` are fine. `| text` labels the
   connection, `#kategorie` colours it. Connection lines don't change the grouping.
 - Names used only in connections become plain nodes; a node is the same node wherever its name
   appears. Lines starting with `//` are comments, list markers `- ` / `* ` are ignored.
-- `` `code` `` and `[[links]]` work in names, descriptions and labels.
+- `` `code` `` and `[[links]]` (also `[[note|alias]]`) work in names, descriptions and labels.
 
 `auto` lays the flow out left to right while it fits the width (shrunk to at most 90 %), otherwise top
 to bottom; it re-checks when the pane is resized. A drawing still too wide at 80 % scrolls sideways
-(on a phone it starts in the middle). Hovering a node highlights its connections, clicking pins that.
+(a flow to the right starts at its beginning, top to bottom in the middle). Hovering a node highlights its connections, clicking pins that.
 Problems (unknown options, `#word` that is no category, an arrow with an empty side, a declared node
 without any connection, a group connected to its own member, @/! on a connection) appear in the card
 with the line number inside the block. `scripts/validate-vault.mjs` checks every `homelab-flow` block

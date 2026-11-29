@@ -249,6 +249,15 @@ export function parseTreeLine(s: string, isCategory: (k: string) => boolean): Li
 	let i = 0;
 	while (i < s.length) {
 		const c = s[i];
+		if (!inCode && c === "[" && s[i + 1] === "[") {
+			// [[target|alias]]: the "|" belongs to the link, as do # and @ inside it.
+			const end = s.indexOf("]]", i + 2);
+			if (end > i) {
+				text += s.slice(i, end + 2).replace(/\\?\|/g, "\u0001");
+				i = end + 2;
+				continue;
+			}
+		}
 		if (c === "\\" && i + 1 < s.length && "#@!|`\\".includes(s[i + 1]) && !inCode) {
 			// Escaped token character: keep it, marked so that "|" no longer splits.
 			text += s[i + 1] === "|" ? "\u0001" : s[i + 1];
