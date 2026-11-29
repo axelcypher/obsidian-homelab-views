@@ -56,3 +56,22 @@ backup:
 # Beispiel-App
 
 Erfundene Beispieldaten für die Homelab Views.
+
+## Netz und Firewall
+
+Von außen über die Firewall, intern nur aus dem Servernetz.
+
+```homelab-firewall
+title: Regeln für Beispiel-App
+---
+WAN 310 | TCP | PASS | cloudflare_ips > 10.20.0.99:443 @HTTPS | nur über Cloudflare
+LANservers 320 | TCP | PASS | vm_beispiel > 10.20.0.99:5432 @POSTGRES
+LANlan 330 | TCP | PASS | net_lan > svc_beispiel_app:tcp_beispiel @API !log
+LANlan 340 | UDP | PASS | 10.20.0.98 > 10.20.0.99:8125 @STATSD | alter Weg !aus
+```
+
+Port-Forward dazu (vor den Filterregeln ausgewertet):
+
+```homelab-firewall
+WAN 300 | TCP | NAT | cloudflare_ips > WAN-IP:443 => 10.20.0.99 @HTTPS | Reverse Proxy !reflexion
+```

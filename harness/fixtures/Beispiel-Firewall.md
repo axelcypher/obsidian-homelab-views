@@ -54,3 +54,14 @@ backup:
 # Beispiel-Firewall
 
 Erfundene Beispieldaten für die Homelab Views.
+
+## Grundregeln
+
+```homelab-firewall
+LANlan,LANbackup,WGbeispiel 31 | TCP/UDP | PASS | any > Firewall:domain @DNS !v46
+LANlan,WGbeispiel 111 | ANY | PASS | any > !net_local via WAN_PPPOE @INTERNET
+LANbackup 2329 | ANY | BLOCK | any > any @ANY
+WGbeispiel 4029 | ANY | PASS | net_beispiel_wg > net_lan @ANY
+* 1 | ANY | PASS | 10.20.0.40 > any via VPN_EXIT @VPN_TEST !aus
+LANlan 999 | ICMP | PASS | vm_beispiel > 10.20.0.97:80 @PING
+```
