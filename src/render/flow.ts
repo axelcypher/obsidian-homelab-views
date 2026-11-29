@@ -41,6 +41,10 @@ interface Laid {
 const SVG = "http://www.w3.org/2000/svg";
 const PAD = 4;
 const ARROW = 7;
+/** Smallest scale before the drawing scrolls instead. */
+const MIN_SCALE = 0.8;
+/** Left to right is kept while it needs no more shrinking than this. */
+const GOOD_SCALE = 0.9;
 
 let engine: InstanceType<typeof ELK> | undefined;
 function elk(): InstanceType<typeof ELK> {
@@ -94,7 +98,9 @@ export async function renderFlow(container: HTMLElement, flow: ParsedFlow, opts:
 
 	const body = el(card, "div", "hv-flow-body");
 	const scroll = el(body, "div", "hv-flow-scroll");
-	const canvas = el(scroll, "div", "hv-flow-canvas");
+	// The sizer takes the scaled size; the canvas inside keeps layout coordinates and is scaled to fit.
+	const sizer = el(scroll, "div", "hv-flow-sizer");
+	const canvas = el(sizer, "div", "hv-flow-canvas");
 	if (opts.title) canvas.setAttribute("aria-label", opts.title);
 	legend(card, flow, opts, env);
 	issuesView(card, flow.issues, "", env);
@@ -119,38 +125,62 @@ export async function renderFlow(container: HTMLElement, flow: ParsedFlow, opts:
 	for (const g of groupEls.values()) canvas.insertBefore(g.box, edgeLayer);
 
 	let current: Dir | undefined;
+	let shown: Laid | undefined;
 	const paint = (dir: Dir, l: Laid) => {
 		current = dir;
+		shown = l;
 		root.classList.toggle("is-down", dir === "down");
-		canvas.style.width = `${Math.ceil(l.width)}px`;
-		canvas.style.height = `${Math.ceil(l.height)}px`;
-		edgeLayer.setAttribute("width", String(Math.ceil(l.width)));
-		edgeLayer.setAttribute("height", String(Math.ceil(l.height)));
-		edgeLayer.setAttribute("viewBox", `0 0 ${Math.ceil(l.width)} ${Math.ceil(l.height)}`);
+		const w = Math.ceil(l.width);
+		const h = Math.ceil(l.height);
+		canvas.style.width = `${w}px`;
+		canvas.style.height = `${h}px`;
+		edgeLayer.setAttribute("width", String(w));
+		edgeLayer.setAttribute("height", String(h));
+		edgeLayer.setAttribute("viewBox", `0 0 ${w} ${h}`);
 		for (const [id, e] of nodeEls) place(e, l.boxes.get(id));
 		for (const [id, g] of groupEls) place(g.box, l.boxes.get(id));
 		while (edgeLayer.firstChild) edgeLayer.removeChild(edgeLayer.firstChild);
 		for (const e of flow.edges) drawEdge(edgeLayer, e, l.edges.get(e.id));
 		for (const [id, lab] of labelEls) place(lab, l.edges.get(id)?.label);
+		fit();
+		// Too wide even when scaled (phone): start in the middle, where layered layouts keep their hubs.
+		scroll.scrollLeft = Math.max(0, (scroll.scrollWidth - scroll.clientWidth) / 2);
+		cuts();
 	};
-
-	const want = (dir: Dir): Dir => {
+	/** Scales a layout that is a bit too wide down to the available width (not below MIN_SCALE; then it scrolls). */
+	const fit = () => {
+		if (!shown) return;
+		const avail = scroll.clientWidth;
+		const s = avail ? Math.max(MIN_SCALE, Math.min(1, avail / shown.width)) : 1;
+		canvas.style.transform = s < 1 ? `scale(${s})` : "";
+		sizer.style.width = `${Math.ceil(shown.width * s)}px`;
+		sizer.style.height = `${Math.ceil(shown.height * s)}px`;
+		scroll.classList.toggle("is-scrollable", !!avail && shown.width * s > avail + 1);
+		cuts();
+	};
+	const cuts = () => {
+		scroll.classList.toggle("is-cut-left", scroll.scrollLeft > 1);
+		scroll.classList.toggle("is-cut-right", scroll.scrollLeft + scroll.clientWidth < scroll.scrollWidth - 1);
+	};
+	scroll.addEventListener("scroll", cuts, { passive: true });
+	/** Scale at which a layout fits the available width (1 = fits as is). */
+	const scaleOf = (l: Laid | undefined, avail: number) => (l && avail ? Math.min(1, avail / l.width) : 1);
+	const choose = async (): Promise<Dir> => {
 		if (opts.direction !== "auto") return opts.direction;
-		const w = scroll.clientWidth;
-		const right = layouts.right;
-		if (!w || !right || right.width <= w) return "right";
-		const down = layouts.down;
-		return down && down.width < right.width ? "down" : dir;
+		const avail = scroll.clientWidth;
+		const right = await layoutFor("right");
+		const sr = scaleOf(right, avail);
+		if (sr >= GOOD_SCALE) return "right";
+		const sd = scaleOf(await layoutFor("down"), avail);
+		return sd > sr ? "down" : "right";
 	};
 	const update = async () => {
-		if (opts.direction === "auto" && scroll.clientWidth && layouts.right && layouts.right.width > scroll.clientWidth && !layouts.down)
-			await layoutFor("down");
-		const dir = want(current ?? "right");
+		const dir = await choose();
 		if (dir !== current) paint(dir, await layoutFor(dir));
+		else fit();
 	};
 
 	try {
-		await layoutFor(opts.direction === "down" ? "down" : "right");
 		await update();
 	} catch (err) {
 		console.error("[Homelab Views] flow layout failed", err);
@@ -158,12 +188,15 @@ export async function renderFlow(container: HTMLElement, flow: ParsedFlow, opts:
 		return;
 	}
 
-	if (opts.direction === "auto" && typeof ResizeObserver !== "undefined") {
+	if (typeof ResizeObserver !== "undefined") {
 		let pending = 0;
+		let lastWidth = scroll.clientWidth;
 		const ro = new ResizeObserver(() => {
-			if (!scroll.isConnected && current) return;
+			const w = scroll.clientWidth;
+			if (!w || w === lastWidth) return;
+			lastWidth = w;
 			window.clearTimeout(pending);
-			pending = window.setTimeout(() => void update(), 80);
+			pending = window.setTimeout(() => void update(), 60);
 		});
 		ro.observe(scroll);
 	}
@@ -298,15 +331,13 @@ async function layout(flow: ParsedFlow, sizes: Sizes, dir: Dir): Promise<Laid> {
 			return { id: n.id, width: s.w, height: s.h };
 		}
 		const h = sizes.groups.get(n.id)!;
-		return {
-			id: n.id,
-			children: n.children.map((c) => toElk(ids.get(c)!)),
-			layoutOptions: {
-				"elk.padding": `[top=${h.h + 16},left=14,bottom=14,right=14]`,
-				"elk.nodeSize.constraints": "[MINIMUM_SIZE]",
-				"elk.nodeSize.minimum": `(${h.w + 28}, ${h.h + 30})`,
-			},
-		};
+		const children = n.children.map((c) => toElk(ids.get(c)!));
+		// The box has to be at least as wide as its head. ELK's nodeSize.minimum doesn't work on groups
+		// laid out with their parent, so widen the right padding by the estimated shortfall instead.
+		const widths = children.map((c) => c.width ?? 0);
+		const content = dir === "right" ? Math.max(0, ...widths) : widths.reduce((a, b) => a + b, 0) + 18 * Math.max(0, widths.length - 1);
+		const right = Math.max(14, Math.ceil(h.w + 14 - content));
+		return { id: n.id, children, layoutOptions: { "elk.padding": `[top=${h.h + 14},left=14,bottom=14,right=${right}]` } };
 	};
 	const graph: ElkNode = {
 		id: "root",
@@ -317,8 +348,8 @@ async function layout(flow: ParsedFlow, sizes: Sizes, dir: Dir): Promise<Laid> {
 			"elk.edgeRouting": "ORTHOGONAL",
 			"elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
 			"elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
-			"elk.layered.spacing.nodeNodeBetweenLayers": "64",
-			"elk.layered.spacing.edgeNodeBetweenLayers": "24",
+			"elk.layered.spacing.nodeNodeBetweenLayers": "48",
+			"elk.layered.spacing.edgeNodeBetweenLayers": "16",
 			"elk.layered.spacing.edgeEdgeBetweenLayers": "12",
 			"elk.spacing.nodeNode": "18",
 			"elk.spacing.edgeNode": "16",

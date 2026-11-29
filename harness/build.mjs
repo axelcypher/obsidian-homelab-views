@@ -30,13 +30,20 @@ for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith(".md")).sort()
 	for (const m of text.matchAll(/^```homelab-tree\r?\n([\s\S]*?)^```/gm)) trees.push({ path: f, source: m[1] });
 }
 
+// homelab-flow blocks of the fixtures.
+const flows = [];
+for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith(".md")).sort()) {
+	const text = fs.readFileSync(path.join(fixtures, f), "utf8");
+	for (const m of text.matchAll(/^```homelab-flow\r?\n([\s\S]*?)^```/gm)) flows.push({ path: f, source: m[1] });
+}
+
 await esbuild.build({
 	entryPoints: [path.join(here, "harness.ts")],
 	bundle: true,
 	format: "iife",
 	target: "es2020",
 	outfile: path.join(out, "harness.js"),
-	define: { __RECORDS__: JSON.stringify(records), __TREES__: JSON.stringify(trees) },
+	define: { __RECORDS__: JSON.stringify(records), __TREES__: JSON.stringify(trees), __FLOWS__: JSON.stringify(flows) },
 	logLevel: "warning",
 });
 

@@ -1,5 +1,5 @@
 // Prüft alle Frontmatter-Blöcke (network-flow, backup, tasks, app, energy, ha, ha-registry) im Vault mit dem Kern
-// des Plugins Homelab Views, dazu alle Codeblöcke homelab-tree unter homelab-docs/. Aufruf:
+// des Plugins Homelab Views, dazu alle Codeblöcke homelab-tree und homelab-flow. Aufruf:
 //   HV_PLUGIN=<Pfad zum Checkout von obsidian-homelab-views> node validate_vault.mjs <vault-root oder homelab-docs/docs> [--overlaps]
 // Voraussetzung im Plugin-Checkout: npm ci && npm test (erzeugt build/test/core.mjs).
 // Letzte Zeile muss "issues 0" zeigen. Ordner _privat/_private werden übersprungen.
@@ -48,30 +48,41 @@ for (const e of [...idx.backups, ...idx.network, ...(idx.tasks ?? []), ...(idx.a
 // Ohne Prüfgrundlage werden Bereich, Kategorie und Labels der ha-Einträge nicht geprüft (Hinweis, kein Issue).
 if ((idx.ha ?? []).length && !idx.haRegistry && !(idx.haRegistries ?? []).length) console.log("HINWEIS keine Notiz mit ha-registry: Bereich, Kategorie und Labels der ha-Einträge ungeprüft");
 for (const i of (idx.issues ?? [])) { issues++; console.log("ISSUE", JSON.stringify(i)); }
-// homelab-tree: Optionen und Baum jedes Codeblocks unter homelab-docs/ (Zeilen relativ zum Block).
+// homelab-tree und homelab-flow: Optionen und Inhalt jedes Codeblocks (Zeilen relativ zum Block).
 let trees = 0;
+let flows = 0;
 if (core.parseTree) {
   const treeWalk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
     if (e.name.startsWith("_priv") || e.name.startsWith(".")) continue;
     const p = path.join(d, e.name);
     if (e.isDirectory()) treeWalk(p); else if (e.name.endsWith(".md")) {
       const t = fs.readFileSync(p, "utf8");
-      for (const m of t.matchAll(/^```homelab-tree\r?\n([\s\S]*?)^```/gm)) {
-        trees++;
+      for (const m of t.matchAll(/^```homelab-(tree|flow)\r?\n([\s\S]*?)^```/gm)) {
+        const kind = `homelab-${m[1]}`;
+        if (m[1] === "flow" && !core.parseFlow) continue;
+        if (m[1] === "tree") trees++; else flows++;
         const rel = path.relative(root, p);
-        const src = core.splitTreeSource(m[1]);
+        const src = core.splitTreeSource(m[2]);
         let raw = null;
-        try { raw = src.header && src.header.trim() ? yaml.load(src.header) : null; } catch (err) { issues++; console.log("ISSUE", rel, "homelab-tree", "Optionen kein YAML:", err.message); continue; }
-        const { opts, problems } = core.treeOptions(raw);
-        for (const msg of problems) { issues++; console.log("ISSUE", rel, "homelab-tree", msg); }
-        const tr = core.parseTree(src.body, opts, src.bodyLine);
-        if (!tr.count) { issues++; console.log("ISSUE", rel, "homelab-tree", "leerer Baum"); }
-        for (const i of tr.issues) { issues++; console.log("ISSUE", rel, "homelab-tree", i.field, i.message); }
+        try { raw = src.header && src.header.trim() ? yaml.load(src.header) : null; } catch (err) { issues++; console.log("ISSUE", rel, kind, "Optionen kein YAML:", err.message); continue; }
+        if (m[1] === "tree") {
+          const { opts, problems } = core.treeOptions(raw);
+          for (const msg of problems) { issues++; console.log("ISSUE", rel, kind, msg); }
+          const tr = core.parseTree(src.body, opts, src.bodyLine);
+          if (!tr.count) { issues++; console.log("ISSUE", rel, kind, "leerer Baum"); }
+          for (const i of tr.issues) { issues++; console.log("ISSUE", rel, kind, i.field, i.message); }
+        } else {
+          const { opts, problems } = core.flowOptions(raw);
+          for (const msg of problems) { issues++; console.log("ISSUE", rel, kind, msg); }
+          const fl = core.parseFlow(src.body, opts, src.bodyLine);
+          if (!fl.edges.length) { issues++; console.log("ISSUE", rel, kind, "keine Verbindung"); }
+          for (const i of fl.issues) { issues++; console.log("ISSUE", rel, kind, i.field, i.message); }
+        }
       }
     } } };
   treeWalk(path.resolve(docs, ".."));
 }
-console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "ha entries", (idx.ha ?? []).length, "ha-registry", (idx.haRegistries ?? []).length, "ha deviations", deviations, "tree blocks", trees, "issues", issues);
+console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "ha entries", (idx.ha ?? []).length, "ha-registry", (idx.haRegistries ?? []).length, "ha deviations", deviations, "tree blocks", trees, "flow blocks", flows, "issues", issues);
 if (process.argv[3] === "--overlaps") {
   const blocks = [];
   for (const e of idx.tasks) { const b = e.block; if (b.schedule?.kind === "times" && b.tz) blocks.push({ key: e.key, id: b.id, notePath: e.note.path, type: "task", taskKind: b.kind, graceMs: b.durationMs, schedule: b.schedule, tz: b.tz }); }

@@ -1371,3 +1371,140 @@ input.hv-invalid { border-color: var(--text-error) !important; }
 .hv-root td.hv-ha-cell.is-zero button.hv-ha-cell-btn { background: transparent; color: var(--text-faint); font-weight: 400; }
 .hv-root td.hv-ha-cell.is-active button.hv-ha-cell-btn { background: rgba(var(--color-blue-rgb), 0.32); outline: 1px solid rgba(var(--color-blue-rgb), 0.6); }
 .hv-ha-view > .hv-view-body { display: flex; flex-direction: column; gap: 12px; }
+
+/* --------------------------------------------------------- flow (homelab-flow) */
+
+.hv-flow-view {
+	--hv-edge: color-mix(in srgb, var(--text-faint) 85%, transparent);
+	--hv-edge-hit: var(--text-normal);
+}
+.hv-flow-head { align-items: center; }
+.hv-flow-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hv-border); }
+.hv-flow-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+/* Wider than the card even when shrunk: fade the right edge as a hint to scroll */
+.hv-flow-scroll.is-scrollable { padding-bottom: 8px; }
+/* Fades on the side(s) where the drawing goes on */
+.hv-flow-scroll.is-cut-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.hv-flow-scroll.is-cut-left { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.hv-flow-scroll.is-cut-left.is-cut-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.hv-flow-sizer { position: relative; margin: 0 auto; min-height: 24px; }
+.hv-flow-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.hv-flow-measure { position: absolute; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
+.hv-flow-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+
+/* Nodes: small cards in the colour of their category */
+.hv-flow-canvas > .hv-flow-node,
+.hv-flow-canvas > .hv-flow-group,
+.hv-flow-canvas > .hv-flow-label { position: absolute; left: 0; top: 0; box-sizing: border-box; }
+.hv-root .hv-flow-node {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	width: max-content;
+	max-width: 200px;
+	padding: 7px 11px 7px 9px;
+	border: 1px solid color-mix(in srgb, var(--hv-c) 32%, var(--hv-border));
+	border-radius: var(--hv-radius-m);
+	background: color-mix(in srgb, var(--hv-c) 6%, var(--hv-bg));
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+	font-size: var(--font-ui-small);
+	line-height: 1.35;
+	cursor: pointer;
+	transition: opacity 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+.hv-root .hv-flow-node.hv-tc-none { border-color: var(--hv-border-strong); background: var(--hv-bg); }
+.hv-root .hv-flow-node.is-own { border-color: color-mix(in srgb, var(--hv-c) 48%, var(--hv-border)); }
+.hv-root .hv-flow-node:not(:has(.hv-flow-icon)) { padding-left: 11px; }
+.hv-root .hv-flow-node:hover,
+.hv-root .hv-flow-node:focus-visible { border-color: color-mix(in srgb, var(--hv-c) 70%, var(--hv-border)); outline: none; }
+.hv-root .hv-flow-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	border-radius: 6px;
+	background: var(--hv-tint-strong);
+	color: var(--hv-ink);
+	--icon-size: 14px;
+}
+.hv-root .hv-flow-icon svg { width: 14px; height: 14px; }
+.hv-flow-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-top: 1px; }
+.hv-flow-name { font-weight: 600; color: var(--text-normal); overflow-wrap: anywhere; }
+.hv-root .hv-flow-name.hv-mono { font-size: var(--hv-mono-size); }
+.hv-flow-desc { color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
+.hv-root .hv-flow-code {
+	padding: 0 3px;
+	border-radius: var(--hv-radius-s);
+	background: var(--hv-bg-soft);
+	color: var(--text-normal);
+	font-size: 0.92em;
+}
+.hv-flow-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.hv-root .hv-flow-badge { background: var(--hv-bg-soft); color: var(--text-muted); }
+.hv-root .hv-flow-badge.is-reader { background: transparent; border: 1px solid var(--hv-border-strong); padding: 0 6px; }
+
+/* Groups: a tinted box with its name on top */
+.hv-root .hv-flow-group {
+	border: 1px solid color-mix(in srgb, var(--hv-c) 28%, var(--hv-border));
+	border-radius: var(--hv-radius);
+	background: color-mix(in srgb, var(--hv-c) 5%, transparent);
+}
+.hv-root .hv-flow-group.hv-tc-none { border-style: dashed; border-color: var(--hv-border-strong); background: rgba(var(--mono-rgb-100), 0.025); }
+.hv-flow-group-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: max-content;
+	max-width: 100%;
+	white-space: nowrap;
+	overflow: hidden;
+	padding: 8px 12px 0;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.35;
+	cursor: pointer;
+}
+.hv-root .hv-flow-group-icon { color: var(--hv-ink); flex: none; }
+.hv-flow-group-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.hv-flow-group-name { font-weight: 600; color: var(--hv-ink); letter-spacing: 0.01em; }
+.hv-root .hv-flow-group.hv-tc-none .hv-flow-group-name { color: var(--text-muted); }
+.hv-flow-group-desc { color: var(--text-muted); }
+
+/* Connections */
+.hv-flow-edge { --hv-line-c: var(--hv-edge); }
+.hv-flow-edge.hv-tc:not(.hv-tc-none) { --hv-line-c: color-mix(in srgb, var(--hv-c) 75%, transparent); }
+.hv-flow-line { fill: none; stroke: var(--hv-line-c); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: stroke 120ms ease, opacity 120ms ease; }
+.hv-flow-edge.is-dashed .hv-flow-line { stroke-dasharray: 5 4; }
+.hv-flow-arrow { fill: var(--hv-line-c); stroke: none; transition: fill 120ms ease, opacity 120ms ease; }
+.hv-root .hv-flow-label {
+	width: max-content;
+	max-width: 200px;
+	padding: 1px 7px;
+	border: 1px solid var(--hv-border);
+	border-radius: 999px;
+	background: var(--hv-bg);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.4;
+	text-align: center;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	transition: opacity 120ms ease;
+}
+.hv-root .hv-flow-label.hv-tc:not(.hv-tc-none) { color: var(--hv-ink); border-color: color-mix(in srgb, var(--hv-c) 35%, var(--hv-border)); }
+
+/* Focus: a node and its connections stand out, the rest steps back */
+.hv-flow-view.has-focus .hv-flow-node:not(.is-hit),
+.hv-flow-view.has-focus .hv-flow-label:not(.is-hit) { opacity: 0.35; }
+.hv-flow-view.has-focus .hv-flow-edge:not(.is-hit) .hv-flow-line,
+.hv-flow-view.has-focus .hv-flow-edge:not(.is-hit) .hv-flow-arrow { opacity: 0.2; }
+.hv-flow-view.has-focus .hv-flow-edge.is-hit { --hv-line-c: var(--hv-edge-hit); }
+.hv-flow-view.has-focus .hv-flow-edge.is-hit.hv-tc:not(.hv-tc-none) { --hv-line-c: var(--hv-c); }
+.hv-flow-view.has-focus .hv-flow-edge.is-hit .hv-flow-line { stroke-width: 2; }
+.hv-root .hv-flow-node.is-focus { box-shadow: 0 0 0 3px var(--hv-tint-strong); border-color: color-mix(in srgb, var(--hv-c) 75%, var(--hv-border)); }
+.hv-root .hv-flow-group.is-focus { border-color: color-mix(in srgb, var(--hv-c) 70%, var(--hv-border)); }
+
+.hv-flow-legend-dashed { color: var(--text-muted); }
+.hv-flow-legend-line { stroke: var(--hv-edge); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.hv-flow-empty { color: var(--text-muted); text-align: center; padding: 6px 0; }

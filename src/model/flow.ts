@@ -153,8 +153,9 @@ export function splitChain(s: string): { parts: string[]; arrows: Arrow[] } | nu
 	for (let i = 0; i < s.length; i++) {
 		const c = s[i];
 		if (c === "`") inCode = !inCode;
-		if (inCode || !/\s/.test(c)) continue;
-		const m = /^\s+(<\.\.>|<-->|<->|-\.->|\.\.>|-->|->|→|↔)(?=\s|$)/.exec(s.slice(i));
+		// An arrow stands between spaces, or at the very start (then the left side is empty: an error later).
+		if (inCode || (i > 0 && !/\s/.test(c))) continue;
+		const m = (i === 0 ? /^(<\.\.>|<-->|<->|-\.->|\.\.>|-->|->|→|↔)(?=\s|$)/ : /^\s+(<\.\.>|<-->|<->|-\.->|\.\.>|-->|->|→|↔)(?=\s|$)/).exec(s.slice(i));
 		if (!m) continue;
 		parts.push(s.slice(start, i));
 		arrows.push(ARROWS[m[1]]);
@@ -207,7 +208,7 @@ export function parseFlow(body: string, opts: FlowOptions, firstLine = 1): Parse
 		for (const t of unknown)
 			issues.push({
 				field,
-				message: `#${t} ist keine Kategorie und keine Farbe${cats.size ? ` (Kategorien: ${[...cats.keys()].join(", ")})` : ""}; als Text gemeint: \\#${t}`,
+				message: `#${t} ist keine Kategorie und keine Farbe${cats.size ? ` (Kategorien: ${[...cats.keys()].join(", ")})` : ""}; ignoriert (als Text: \\#${t})`,
 				severity: "warning",
 			});
 		if (categories.length > 1)
@@ -230,7 +231,12 @@ export function parseFlow(body: string, opts: FlowOptions, firstLine = 1): Parse
 		if (!trimmed || trimmed.startsWith("//")) return;
 		const field = `Zeile ${line}`;
 		const m = /^([ \t]*)(?:[-*][ \t]+)?(.*)$/.exec(raw)!;
-		const parts = parseTreeLine(m[2], isCategory);
+		// Tag-shaped words are taken out of the text even when unknown: names are identities here,
+		// so "A #typo" must stay node A (with a warning) instead of becoming a second node.
+		const tagLike = (k: string) => isCategory(k) || /^\p{L}[\p{L}\p{N}_-]*$/u.test(k);
+		const parts = parseTreeLine(m[2], tagLike);
+		parts.unknownTags = parts.categories.filter((k) => !isCategory(k));
+		parts.categories = parts.categories.filter(isCategory);
 		const chain = splitChain(parts.name);
 
 		if (chain) {
@@ -251,6 +257,10 @@ export function parseFlow(body: string, opts: FlowOptions, firstLine = 1): Parse
 					for (const b of sides[i + 1]) {
 						const from = getNode(a, line);
 						const to = getNode(b, line);
+						if (from === to) {
+							issues.push({ field, message: `„${a}“ zeigt auf sich selbst; ignoriert`, severity: "warning" });
+							continue;
+						}
 						edges.push({
 							id: `e${edges.length}`,
 							from: from.id,
@@ -314,10 +324,14 @@ export function parseFlow(body: string, opts: FlowOptions, firstLine = 1): Parse
 	for (const e of edges) {
 		const a = ids.get(e.from)!;
 		const b = ids.get(e.to)!;
-		if (isAncestor(a, b, ids) || isAncestor(b, a, ids))
-			issues.push({ field: `Zeile ${e.line}`, message: `Verbindung zwischen „${a.name}“ und der Gruppe „${b.name}“, in der es liegt (oder umgekehrt); bitte an einen Knoten der Gruppe anschließen`, severity: "error" });
+		const [group, member] = isAncestor(a, b, ids) ? [a, b] : isAncestor(b, a, ids) ? [b, a] : [];
+		if (group && member)
+			issues.push({ field: `Zeile ${e.line}`, message: `Verbindung zwischen der Gruppe „${group.name}“ und „${member.name}“, das in ihr liegt; bitte von außen an einen Knoten der Gruppe anschließen`, severity: "error" });
 	}
 
+	// Issues in line order (the checks after the loop would otherwise come last).
+	const lineOf = (i: Issue) => Number(/\d+/.exec(i.field)?.[0] ?? 0);
+	issues.sort((a, b) => lineOf(a) - lineOf(b));
 	return { nodes, edges, issues, usedCategories, groups: nodes.filter((n) => n.children.length).length };
 }
 
