@@ -75,5 +75,5 @@ tasks:
 ---
 # Beispiel-VM
 
-Erfundene Beispieldaten für [[Beispiel Dataview]] und [[Beispiel Bases]]. Liegt bewusst außerhalb von
+Erfundene Beispieldaten für die Homelab Views. Liegt bewusst außerhalb von
 `homelab-docs/docs/`, damit backup-ui und network-flow diese Werte nicht einlesen.

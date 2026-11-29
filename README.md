@@ -22,6 +22,10 @@ flow diagrams (`homelab-flow`, see below). It reads these frontmatter keys:
   per scope, labels; exactly one note) (vault note
   `homelab-docs/projects/homelab-views/Frontmatter für HA-Configs.md`)
 
+Examples of every card and code block, with invented data, live in the vault under
+`homelab-docs/_beispiele/frontmatter-rendering/` (start page “Beispiele Homelab Views”: one page per
+code block, one note per card).
+
 All schemas are implemented strictly, including their validation: unknown fields, missing
 required fields, wrong types and invalid values are shown per block with the field path and the
 reason. The plugin only **reads** frontmatter from Obsidian's metadata cache; it never writes to
@@ -198,7 +202,7 @@ date of the last read test. Sortable.
 site: pantheon            # one site or a list; default: all
 kind: [inverter, inverter-hybrid, battery]   # inverter, inverter-hybrid, battery, meter, wallbox, gateway, other
 status: active            # active, offline, retired, unknown
-path: homelab-docs/docs/edge
+path: homelab-docs/docs/smarthome
 ```
 ````
 
@@ -334,7 +338,7 @@ fixed: true                      # only fixed behaviour
 deviations: true                 # only entries with warnings, with a column "Warum"
 group: kind                      # kind (default) | category | area | label | note | none
 show: [matrix, table]            # matrix: areas × labels, cells = automations; default [table]
-path: homelab-docs/docs/edge/home-assistant
+path: homelab-docs/docs/smarthome/home-assistant
 ```
 ````
 
@@ -399,9 +403,8 @@ npm test          # unit tests (node --test) on a pre-built bundle of the pure m
 npm run shots     # visual harness: renders all views with the fixtures, light and dark, via Playwright
 ```
 
-`harness/fixtures/` contains the example notes of the vault
-(`homelab-docs/_beispiele/frontmatter-rendering/`) and a few more invented notes, among them one
-with deliberate schema errors. The harness page (`harness/out/index.html`) imitates Obsidian's
+`harness/fixtures/` contains invented notes in the style of the vault's examples
+(`homelab-docs/_beispiele/frontmatter-rendering/`), among them one with deliberate schema errors. The harness page (`harness/out/index.html`) imitates Obsidian's
 default theme variables, so the styles can be checked outside Obsidian.
 
 Source layout: `src/model` (parsers and validators), `src/schedule` (time zones, next run,
