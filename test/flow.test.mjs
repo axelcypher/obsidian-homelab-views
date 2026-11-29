@@ -156,6 +156,15 @@ mobile peers -> inner
 		assert.deepEqual(g.children.map((id) => f.nodes.find((n) => n.id === id).name), ["a", "b"]);
 	});
 
+	test("a connection to a group connects its members; unconnected members of a connected group are reported", () => {
+		const ok = flow("G\n  a\n  b\nX -> G");
+		assert.deepEqual(ok.issues, []);
+		const partly = flow("G\n  a\n  b\nX -> a");
+		assert.deepEqual(messages(partly), ["warning: Zeile 3: „b“ hat keine Verbindung (Tippfehler im Namen einer Verbindung?)"]);
+		const none = flow("G\n  a\n  b\nX -> Y");
+		assert.deepEqual(messages(none), ["warning: Zeile 1: „G“ hat keine Verbindung (Tippfehler im Namen einer Verbindung?)"]);
+	});
+
 	test("an edge between a group and its own member is an error", () => {
 		const f = flow("G\n  a\nG -> a");
 		assert.equal(f.issues.length, 1);
@@ -200,6 +209,18 @@ describe("homelab-flow: issues", () => {
 			f.issues.map((i) => i.field),
 			["Zeile 3", "Zeile 4"],
 		);
+	});
+});
+
+describe("homelab-flow: links", () => {
+	test("[[target|alias]] stays one name, in node and connection lines", () => {
+		const f = flow("[[Notes/Rohstoffe|Rohstoffe (Kessareth)]] | Material\n[[Veil-Field]] -> [[Notes/Rohstoffe|Rohstoffe (Kessareth)]] | Folge");
+		assert.deepEqual(f.issues, []);
+		assert.deepEqual(names(f), ["[[Notes/Rohstoffe|Rohstoffe (Kessareth)]]", "[[Veil-Field]]"]);
+		const n = f.nodes[0];
+		assert.deepEqual(n.nameSegs, [{ kind: "link", target: "Notes/Rohstoffe", text: "Rohstoffe (Kessareth)" }]);
+		assert.equal(n.desc.length, 1);
+		assert.equal(f.edges[0].label, "Folge");
 	});
 });
 

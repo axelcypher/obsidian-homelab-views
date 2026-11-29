@@ -143,8 +143,9 @@ export async function renderFlow(container: HTMLElement, flow: ParsedFlow, opts:
 		for (const e of flow.edges) drawEdge(edgeLayer, e, l.edges.get(e.id));
 		for (const [id, lab] of labelEls) place(lab, l.edges.get(id)?.label);
 		fit();
-		// Too wide even when scaled (phone): start in the middle, where layered layouts keep their hubs.
-		scroll.scrollLeft = Math.max(0, (scroll.scrollWidth - scroll.clientWidth) / 2);
+		// Too wide even when scaled: a flow to the right starts at its beginning; top to bottom
+		// starts in the middle, where layered layouts keep their hubs.
+		scroll.scrollLeft = dir === "right" ? 0 : Math.max(0, (scroll.scrollWidth - scroll.clientWidth) / 2);
 		cuts();
 	};
 	/** Scales a layout that is a bit too wide down to the available width (not below MIN_SCALE; then it scrolls). */
@@ -323,12 +324,71 @@ function measure(
 	return out;
 }
 
+/** Spacing inside a group box: sides, gap between members in a packed box. */
+const SIDE = 14;
+const GAP = 12;
+
+interface Packed {
+	w: number;
+	h: number;
+	/** Boxes of all members (also nested ones), relative to the group's top left corner. */
+	inner: Map<string, Box>;
+}
+
+/**
+ * A group whose members have no connections of their own (only the group is connected, or nothing)
+ * is packed as a grid and handed to ELK as one fixed box: ELK would put all of them into one layer,
+ * i.e. one long row or column.
+ */
+function pack(n: FlowNode, ids: Map<string, FlowNode>, sizes: Sizes): Packed {
+	const head = sizes.groups.get(n.id)!;
+	const members = n.children.map((id) => ids.get(id)!);
+	const sub = members.map((m): Packed => {
+		if (m.children.length) return pack(m, ids, sizes);
+		const s = sizes.nodes.get(m.id)!;
+		return { w: s.w, h: s.h, inner: new Map() };
+	});
+	// Wider than tall cells: about 3 columns for a dozen members, one column up to 3.
+	const cols = Math.max(1, Math.min(4, members.length, Math.round(Math.sqrt(members.length * 0.6))));
+	const rows = Math.ceil(members.length / cols);
+	const colW: number[] = Array(cols).fill(0);
+	const rowH: number[] = Array(rows).fill(0);
+	sub.forEach((p, i) => {
+		colW[i % cols] = Math.max(colW[i % cols], p.w);
+		rowH[Math.floor(i / cols)] = Math.max(rowH[Math.floor(i / cols)], p.h);
+	});
+	const sum = (a: number[], k: number) => a.slice(0, k).reduce((x, y) => x + y, 0);
+	const top = head.h + SIDE;
+	const inner = new Map<string, Box>();
+	sub.forEach((p, i) => {
+		const c = i % cols;
+		const r = Math.floor(i / cols);
+		const x = SIDE + sum(colW, c) + GAP * c;
+		const y = top + sum(rowH, r) + GAP * r;
+		const m = members[i];
+		if (m.children.length) {
+			inner.set(m.id, { x, y, w: p.w, h: p.h });
+			for (const [id, b] of p.inner) inner.set(id, { x: b.x + x, y: b.y + y, w: b.w, h: b.h });
+		} else inner.set(m.id, { x, y, w: colW[c], h: rowH[r] });
+	});
+	const w = Math.max(head.w + 2 * SIDE, sum(colW, cols) + GAP * (cols - 1) + 2 * SIDE);
+	const h = top + sum(rowH, rows) + GAP * (rows - 1) + SIDE;
+	return { w: Math.ceil(w), h: Math.ceil(h), inner };
+}
+
 async function layout(flow: ParsedFlow, sizes: Sizes, dir: Dir): Promise<Laid> {
 	const ids = new Map(flow.nodes.map((n) => [n.id, n]));
+	const touched = new Set(flow.edges.flatMap((e) => [e.from, e.to]));
+	const packed = new Map<string, Packed>();
 	const toElk = (n: FlowNode): ElkNode => {
 		if (!n.children.length) {
 			const s = sizes.nodes.get(n.id)!;
 			return { id: n.id, width: s.w, height: s.h };
+		}
+		if (descendants(n, ids).every((id) => !touched.has(id))) {
+			const p = pack(n, ids, sizes);
+			packed.set(n.id, p);
+			return { id: n.id, width: p.w, height: p.h };
 		}
 		const h = sizes.groups.get(n.id)!;
 		const children = n.children.map((c) => toElk(ids.get(c)!));
@@ -336,8 +396,8 @@ async function layout(flow: ParsedFlow, sizes: Sizes, dir: Dir): Promise<Laid> {
 		// laid out with their parent, so widen the right padding by the estimated shortfall instead.
 		const widths = children.map((c) => c.width ?? 0);
 		const content = dir === "right" ? Math.max(0, ...widths) : widths.reduce((a, b) => a + b, 0) + 18 * Math.max(0, widths.length - 1);
-		const right = Math.max(14, Math.ceil(h.w + 14 - content));
-		return { id: n.id, children, layoutOptions: { "elk.padding": `[top=${h.h + 14},left=14,bottom=14,right=${right}]` } };
+		const right = Math.max(SIDE, Math.ceil(h.w + SIDE - content));
+		return { id: n.id, children, layoutOptions: { "elk.padding": `[top=${h.h + SIDE},left=${SIDE},bottom=${SIDE},right=${right}]` } };
 	};
 	const graph: ElkNode = {
 		id: "root",
@@ -376,7 +436,9 @@ async function layout(flow: ParsedFlow, sizes: Sizes, dir: Dir): Promise<Laid> {
 	const boxes = new Map<string, Box>();
 	const walk = (n: ElkNode) => {
 		for (const c of n.children ?? []) {
-			boxes.set(c.id, { x: c.x ?? 0, y: c.y ?? 0, w: c.width ?? 0, h: c.height ?? 0 });
+			const b = { x: c.x ?? 0, y: c.y ?? 0, w: c.width ?? 0, h: c.height ?? 0 };
+			boxes.set(c.id, b);
+			for (const [id, m] of packed.get(c.id)?.inner ?? []) boxes.set(id, { x: b.x + m.x, y: b.y + m.y, w: m.w, h: m.h });
 			walk(c);
 		}
 	};

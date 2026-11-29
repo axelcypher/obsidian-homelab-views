@@ -151,4 +151,12 @@ describe("homelab-tree: line syntax", () => {
 			{ kind: "link", target: "authentik", text: "authentik" },
 		]);
 	});
+	test("the | of a [[link|alias]] does not start the description (also written as \\|)", () => {
+		for (const src of ["[[docs/vault|Vault]] | Beschreibung #server", "[[docs/vault\\|Vault]] | Beschreibung #server"]) {
+			const p = parseTreeLine(src, isCat);
+			assert.equal(p.name, "[[docs/vault|Vault]]", src);
+			assert.equal(p.desc, "Beschreibung", src);
+			assert.deepEqual(p.categories, ["server"], src);
+		}
+	});
 });
