@@ -202,7 +202,7 @@ date of the last read test. Sortable.
 site: pantheon            # one site or a list; default: all
 kind: [inverter, inverter-hybrid, battery]   # inverter, inverter-hybrid, battery, meter, wallbox, gateway, other
 status: active            # active, offline, retired, unknown
-path: homelab-docs/docs/smarthome
+path: homelab-docs/docs/edge/pantheon
 ```
 ````
 
