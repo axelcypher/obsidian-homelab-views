@@ -80,9 +80,17 @@ body {
 	--link-color: var(--text-accent);
 	--table-border-color: var(--background-modifier-border);
 }
+/* Obsidian on phones: UI fonts follow the text size (16px), wider side margins. */
+body.is-mobile {
+	--font-ui-smaller: 12.8px;
+	--font-ui-small: 15px;
+	--font-ui-medium: 16px;
+	--font-ui-large: 19.2px;
+}
 body { background: var(--background-primary); color: var(--text-normal); font-family: var(--font-text); font-size: var(--font-text-size); line-height: 1.5; }
 
 .markdown-preview-view { padding: 24px 32px 40px; }
+body.is-phone .markdown-preview-view { padding: 8px 24px 40px; }
 .markdown-preview-view.is-readable-line-width .markdown-preview-sizer { max-width: var(--file-line-width); margin: 0 auto; }
 .inline-title { font-size: 1.85em; font-weight: 700; margin: 8px 0 4px; letter-spacing: -0.015em; }
 .metadata-container { font-family: var(--font-interface); font-size: var(--font-ui-small); color: var(--text-muted); border-bottom: 1px solid var(--background-modifier-border); padding: 6px 0 10px; }

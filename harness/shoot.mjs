@@ -17,11 +17,11 @@ const page = pathToFileURL(path.join(here, "out", "index.html")).href;
 const desktop = ["card-vm", "card-app", "card-energy", "card-ha", "backups", "schedule", "tasks", "network", "energy", "ha", "tree", "flow", "firewall"];
 const extra = ["card-vm-compact", "card-vm-open", "card-sso", "card-sso-open", "card-pbs", "card-firewall", "card-switch", "card-gallery", "card-error", "card-game", "card-cluster", "card-zigbee", "backups-flat", "tree-error", "card-ha-scripts", "card-ha-registry", "ha-matrix", "ha-deviations", "flow-error", "firewall-app"];
 const wide = ["card-vm-side"];
-const phone = ["card-vm-compact", "card-vm-open", "card-vm", "card-app", "card-energy", "card-ha", "backups", "schedule", "tasks", "network", "energy", "ha", "tree", "flow", "firewall"];
+const phone = ["card-vm-compact", "card-vm-open", "card-vm", "card-app", "card-sso", "card-energy", "card-ha", "backups", "schedule", "tasks", "network", "energy", "ha", "tree", "flow", "firewall"];
 
 const jobs = [];
 for (const view of [...desktop, ...extra]) for (const theme of ["light", "dark"]) jobs.push({ view, theme, width: 900, name: `${view}-${theme}` });
-for (const view of phone) for (const theme of ["light", "dark"]) jobs.push({ view, theme, width: 390, name: `${view}-${theme}-phone` });
+for (const view of phone) for (const theme of ["light", "dark"]) jobs.push({ view, theme, width: 390, name: `${view}-${theme}-phone`, query: "&phone=1" });
 for (const view of wide) for (const theme of ["light", "dark"]) jobs.push({ view, theme, width: 1500, name: `${view}-${theme}-wide` });
 
 const browser = await chromium.launch();
@@ -34,7 +34,7 @@ tab.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 for (const job of jobs) {
 	if (only.length && !only.some((o) => job.name.startsWith(o))) continue;
 	await tab.setViewportSize({ width: job.width, height: 800 });
-	await tab.goto(`${page}?view=${job.view}&theme=${job.theme}`);
+	await tab.goto(`${page}?view=${job.view}&theme=${job.theme}${job.query ?? ""}`);
 	await tab.waitForSelector("body[data-ready]");
 	const file = path.join(outDir, `${job.name}.png`);
 	await tab.screenshot({ path: file, fullPage: true });

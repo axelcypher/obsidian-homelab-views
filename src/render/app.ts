@@ -39,29 +39,34 @@ function row(dl: HTMLElement, label: string): HTMLElement {
 	return el(r, "div", "hv-field-v");
 }
 
-/** Lists with more entries than this start folded (e.g. the many shared OAuth paths of the SSO app). */
-export const FOLD_AFTER = 6;
-
 /**
- * Short lists stay as they are; longer ones go into a `<details>` that starts closed
- * and shows a summary. Returns the element the list goes into.
+ * Secrets and data paths go into a `<details>` that starts closed and shows a short
+ * summary (open state is kept per note by `data-hv-key`). Returns the element the list goes into.
  */
-function collapsible(parent: HTMLElement, count: number, key: string, summary: string, env: RenderEnv): HTMLElement {
-	if (count <= FOLD_AFTER) return parent;
+function fold(parent: HTMLElement, key: string, summary: string, env: RenderEnv, title?: string): HTMLElement {
 	const d = el(parent, "details", "hv-fold");
 	d.setAttribute("data-hv-key", key);
 	const s = el(d, "summary", "hv-fold-sum");
 	icon(s, env, "chevron-right", "hv-icon hv-icon-xs hv-fold-chevron");
-	el(s, "span", { text: summary });
+	el(s, "span", { cls: "hv-fold-text", text: summary, ...(title ? { title } : {}) });
 	return el(d, "div", "hv-fold-body");
 }
 
-function secretsSummary(secrets: { from?: string }[]): string {
+export function secretsSummary(secrets: { from?: string; keys?: string[] }[]): string {
 	const shared = secrets.filter((s) => s.from).length;
 	const own = secrets.length - shared;
+	const keys = secrets.reduce((n, s) => n + (s.keys?.length ?? 0), 0);
 	const parts = [plural(secrets.length, "Pfad", "Pfade")];
 	if (shared) parts.push(`${own} eigene, ${shared} von anderen Apps`);
+	else if (keys) parts.push(plural(keys, "Schlüssel", "Schlüssel"));
 	return parts.join(" · ");
+}
+
+/** Short form of the data paths: what each one holds, or the last part of the path. */
+export function storageSummary(storage: { path: string; what?: string }[]): string {
+	const names = storage.map((s) => s.what?.trim() || s.path.replace(/\/+$/, "").split("/").pop() || s.path);
+	const shown = names.slice(0, 3).join(", ");
+	return names.length > 3 ? `${shown} +${names.length - 3}` : shown;
 }
 
 /** One app profile as a card (used in the note card). */
@@ -91,7 +96,7 @@ export function appCard(parent: HTMLElement, e: AppEntry, env: RenderEnv): void 
 		});
 	}
 	if (b.storage?.length) {
-		const v = el(row(dl, "Daten"), "div", "hv-stack");
+		const v = el(fold(row(dl, "Daten"), `storage:${e.key}`, storageSummary(b.storage), env, b.storage.map((s) => s.path).join("\n")), "div", "hv-stack");
 		for (const s of b.storage) {
 			const line = el(v, "div", "hv-app-line");
 			copyable(line, s.path, env);
@@ -99,7 +104,7 @@ export function appCard(parent: HTMLElement, e: AppEntry, env: RenderEnv): void 
 		}
 	}
 	if (b.secrets?.length) {
-		const v = el(collapsible(row(dl, "Secrets"), b.secrets.length, `secrets:${e.key}`, secretsSummary(b.secrets), env), "div", "hv-stack");
+		const v = el(fold(row(dl, "Secrets"), `secrets:${e.key}`, secretsSummary(b.secrets), env), "div", "hv-stack");
 		for (const s of b.secrets) {
 			const line = el(v, "div", "hv-app-line");
 			copyable(line, s.path, env);

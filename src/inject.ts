@@ -6,8 +6,16 @@
  * rows stay in the card on top. The cards live outside the editor content (in
  * `.cm-sizer` next to the properties, and in the header of the reading view), so
  * the editor never sees them and nothing is written to the note.
+ *
+ * Reading view: Obsidian renders the note in sections and detaches the ones far
+ * outside the viewport, the header (title, properties, our card) included, and it
+ * owns the children of `.markdown-preview-sizer` (anything else there is removed on
+ * the next pass). So the cards go only into the header and footer sections, found
+ * through the renderer even while detached, are updated in place, and every change
+ * of their height is reported to the renderer; otherwise its cached header height
+ * goes stale and scrolling snaps back at the point where the header is detached.
  */
-import { MarkdownView, Platform } from "obsidian";
+import { App, MarkdownView, Platform } from "obsidian";
 import { hasHomelabData, isPrivatePath, noteRef } from "./model/index";
 import { el } from "./render/dom";
 import { hasMainSections, hasScheduleSections, renderNoteCard } from "./render/card";
@@ -15,7 +23,6 @@ import type HomelabViewsPlugin from "./main";
 
 const CARD = "hv-auto-card";
 const SIDE = "hv-auto-side";
-const SIDE_HOST = "hv-side-host";
 /** Side column width and gap to the text (as in styles.css) plus some air to the pane edge. */
 const SIDE_WIDTH = 300;
 const SIDE_GAP = 32;
@@ -27,8 +34,10 @@ interface Slot {
 	parent: HTMLElement;
 	/** Insert before this node (null = append). */
 	before: Node | null;
-	/** True when an existing card sits where it should. */
+	/** True when an element sits where it should. */
 	placed(card: HTMLElement): boolean;
+	/** The reading-view section that holds the slot (its height has to be re-measured on changes). */
+	section?: "header" | "footer";
 }
 
 /** The scrolling pane, the sizer the cards hang in and the element that holds the text column. */
@@ -38,11 +47,57 @@ interface Frame {
 	text: HTMLElement;
 }
 
+/** The parts of Obsidian's reading-view renderer used here (not public API, so everything is optional). */
+interface PreviewSection {
+	el?: HTMLElement;
+	resetCompute?: () => void;
+}
+interface PreviewRenderer {
+	header?: PreviewSection | null;
+	footer?: PreviewSection | null;
+	sections?: PreviewSection[];
+	queueRender?: () => void;
+}
+
+function previewRenderer(view: MarkdownView): PreviewRenderer | undefined {
+	return (view.previewMode as unknown as { renderer?: PreviewRenderer } | undefined)?.renderer;
+}
+
+/** Header or footer element of the reading view, also while Obsidian has it detached. */
+function previewBox(view: MarkdownView, sizer: HTMLElement, which: "header" | "footer"): HTMLElement | null {
+	const box = previewRenderer(view)?.[which]?.el;
+	if (box instanceof HTMLElement) return box;
+	return sizer.querySelector<HTMLElement>(`:scope > .${which === "header" ? "mod-header" : "mod-footer"}`);
+}
+
+/**
+ * Reading view: tells the renderer that the section holding `el` changed its height
+ * (a code block that renders late or opens a fold). Without that the renderer keeps
+ * the old height and the text jumps once the section is detached while scrolling.
+ * Does nothing in Live Preview, where the editor measures its widgets itself.
+ */
+export function remeasureSection(app: App, el: HTMLElement): void {
+	if (!el.isConnected || !el.closest(".markdown-preview-view")) return;
+	app.workspace.iterateAllLeaves((leaf) => {
+		if (!(leaf.view instanceof MarkdownView) || !leaf.view.previewMode?.containerEl.contains(el)) return;
+		const r = previewRenderer(leaf.view);
+		const section = r?.sections?.find((s) => s.el instanceof HTMLElement && (s.el === el || s.el.contains(el)));
+		if (!section || typeof section.resetCompute !== "function" || typeof r?.queueRender !== "function") return;
+		section.resetCompute();
+		r.queueRender();
+	});
+}
+
 export class CardInjector {
 	/** Notes that contain a `homelab-card` block themselves (then no automatic card). */
 	private manual = new Map<string, boolean>();
-	/** Open rows and folds per note (`data-hv-key`), kept across the per-minute re-render. */
+	/** Open rows and folds per note (`data-hv-key`), kept across re-renders. */
 	private open = new Map<string, Set<string>>();
+	/** Last height of each card in a reading-view section, to report changes to the renderer. */
+	private heights = new WeakMap<HTMLElement, number>();
+	private resize: ResizeObserver | null = null;
+	private observed = new WeakSet<HTMLElement>();
+	private views = new WeakMap<HTMLElement, MarkdownView>();
 
 	constructor(private plugin: HomelabViewsPlugin) {}
 
@@ -58,12 +113,26 @@ export class CardInjector {
 	}
 
 	removeAll(): void {
+		this.resize?.disconnect();
+		this.resize = null;
+		this.observed = new WeakSet();
 		this.plugin.app.workspace.iterateAllLeaves((leaf) => {
 			if (!(leaf.view instanceof MarkdownView)) return;
-			const c = leaf.view.containerEl;
-			c.querySelectorAll(`.${CARD}, .${SIDE}`).forEach((e) => e.remove());
-			c.querySelectorAll(`.${SIDE_HOST}`).forEach((e) => e.classList.remove(SIDE_HOST));
+			const view = leaf.view;
+			for (const root of this.roots(view)) root.querySelectorAll(`.${CARD}, .${SIDE}`).forEach((e) => e.remove());
+			const r = previewRenderer(view);
+			r?.header?.resetCompute?.();
+			r?.footer?.resetCompute?.();
+			r?.queueRender?.();
 		});
+	}
+
+	/** Where cards can be: the view, plus the reading view's header and footer while they are detached. */
+	private roots(view: MarkdownView): HTMLElement[] {
+		const r = previewRenderer(view);
+		const roots: HTMLElement[] = [view.containerEl];
+		for (const box of [r?.header?.el, r?.footer?.el]) if (box instanceof HTMLElement && !view.containerEl.contains(box)) roots.push(box);
+		return roots;
 	}
 
 	private frame(view: MarkdownView, name: SlotName): Frame | null {
@@ -97,13 +166,11 @@ export class CardInjector {
 		if (!f) return null;
 		const { sizer } = f;
 		if (name === "preview") {
-			const box = sizer.querySelector<HTMLElement>(`:scope > ${bottom ? ".mod-footer" : ".mod-header"}`);
-			if (box) return { parent: box, before: bottom ? box.firstChild : null, placed: (c) => c.parentElement === box };
-			return {
-				parent: sizer,
-				before: bottom ? null : sizer.firstChild,
-				placed: (c) => c.parentElement === sizer && (bottom ? !c.nextElementSibling : !c.previousElementSibling),
-			};
+			// Never directly into the sizer: Obsidian removes everything there that is not a section.
+			const section = bottom ? "footer" : "header";
+			const box = previewBox(view, sizer, section);
+			if (!box) return null;
+			return { parent: box, before: bottom ? box.firstChild : null, placed: (c) => c.parentElement === box, section };
 		}
 		const content = sizer.querySelector<HTMLElement>(":scope > .cm-contentContainer");
 		if (!content) return null;
@@ -112,12 +179,17 @@ export class CardInjector {
 			: { parent: sizer, before: content, placed: (c) => c.nextElementSibling === content };
 	}
 
-	/** The side column hangs in the reading view's header (or the sizer) and at the end of the editor's sizer; it is positioned absolutely. */
+	/**
+	 * The side column hangs in a zero-height anchor at the top of the reading view's
+	 * header and of the editor's sizer; the column itself is positioned absolutely in
+	 * the anchor, so neither Obsidian's elements nor the text move.
+	 */
 	private sideSlot(view: MarkdownView, name: SlotName): Slot | null {
 		const f = this.frame(view, name);
 		if (!f) return null;
-		const parent = (name === "preview" && f.sizer.querySelector<HTMLElement>(":scope > .mod-header")) || f.sizer;
-		return { parent, before: null, placed: (c) => c.parentElement === parent };
+		const parent = name === "preview" ? previewBox(view, f.sizer, "header") : f.sizer;
+		if (!parent) return null;
+		return { parent, before: parent.firstChild, placed: (c) => c.parentElement === parent && !c.previousElementSibling };
 	}
 
 	refresh(view: MarkdownView): void {
@@ -167,81 +239,156 @@ export class CardInjector {
 
 			// Card on top (or bottom): without backups and tasks while they sit in the side column.
 			const showCard = !!cardData && (!side || hasMainSections(cardData));
-			this.place(view, name, CARD, showCard ? this.slot(view, name, bottom) : null, sig, file?.path, (host) => {
-				host.classList.add(bottom ? "is-bottom" : "is-top");
-				if (index && cardData) renderNoteCard(host, cardData, index, this.plugin.env(cardData.note.path), side ? { backup: false, tasks: false } : { compact });
+			this.place(view, name, CARD, bottom ? "is-bottom" : "is-top", showCard ? () => this.slot(view, name, bottom) : null, sig, file?.path, (target) => {
+				if (index && cardData) renderNoteCard(target, cardData, index, this.plugin.env(cardData.note.path), side ? { backup: false, tasks: false } : { compact });
 			});
 
 			// Side column with the compact rows.
-			const sideHost = this.place(view, name, SIDE, side ? this.sideSlot(view, name) : null, sig, file?.path, (host) => {
-				if (index && cardData)
-					renderNoteCard(host, cardData, index, this.plugin.env(cardData.note.path), {
-						app: false,
-						energy: false,
-						network: false,
-						ha: false,
-						compact: true,
-					});
+			const anchor = this.place(view, name, SIDE, "", side ? () => this.sideSlot(view, name) : null, sig, file?.path, (target) => {
+				if (!index || !cardData) return;
+				const col = el(target, "div", "hv-side-col");
+				renderNoteCard(col, cardData, index, this.plugin.env(cardData.note.path), {
+					app: false,
+					energy: false,
+					network: false,
+					ha: false,
+					compact: true,
+				});
+				if (!col.firstChild) col.remove();
 			});
-			frame?.sizer.classList.toggle(SIDE_HOST, !!sideHost);
-			if (sideHost && textRight !== null) {
-				// Measured against the element it is positioned in (the sizer, or the header if that is positioned).
-				const base = (sideHost.offsetParent as HTMLElement | null) ?? frame?.sizer;
-				if (base) sideHost.style.left = `${Math.round(textRight - base.getBoundingClientRect().left + SIDE_GAP)}px`;
+			const col = anchor?.querySelector<HTMLElement>(":scope > .hv-side-col");
+			if (col && textRight !== null && anchor?.isConnected) {
+				const base = anchor.getBoundingClientRect();
+				if (base.width) col.style.left = `${Math.round(textRight - base.left + SIDE_GAP)}px`;
 			}
 		}
 	}
 
 	/**
-	 * Keeps, replaces or removes the element of class `cls` in slot `name`. Returns the
-	 * element in place (or null when the slot wants none).
+	 * Keeps, moves, updates or removes the element of class `cls` in slot `name`.
+	 * The element stays where it is as long as the slot wants it; a new signature
+	 * renders fresh content and swaps it in only when it differs. Returns the element
+	 * in place (or null when the slot wants none).
 	 */
 	private place(
 		view: MarkdownView,
 		name: SlotName,
 		cls: string,
-		current: Slot | null,
+		extraCls: string,
+		locate: (() => Slot | null) | null,
 		sig: string,
 		path: string | undefined,
-		render: (host: HTMLElement) => void,
+		render: (target: HTMLElement) => void,
 	): HTMLElement | null {
-		const existing = Array.from(view.containerEl.querySelectorAll<HTMLElement>(`.${cls}[data-slot="${name}"]`));
-		const keep = existing.find((c) => current && c.dataset.sig === sig && current.placed(c));
-		for (const c of existing) if (c !== keep) c.remove();
-		if (!current || !path) return null;
-		if (keep) return keep;
-
-		// Locate again: the removed element may have been the reference node.
-		const slot = cls === SIDE ? this.sideSlot(view, name) : this.slot(view, name, this.plugin.settings.cardPosition === "bottom");
-		if (!slot) return null;
-		const host = el(slot.parent, "div", { cls, attr: { "data-slot": name } });
-		host.dataset.sig = sig;
-		host.setAttribute("contenteditable", "false");
-		// Keep the editor from moving the cursor or taking focus when the card is clicked.
-		if (name === "editor") host.addEventListener("mousedown", (e) => e.stopPropagation());
-		slot.parent.insertBefore(host, slot.before);
-		render(host);
-		if (!host.firstChild) {
-			host.remove();
+		const existing: HTMLElement[] = [];
+		for (const root of this.roots(view)) existing.push(...Array.from(root.querySelectorAll<HTMLElement>(`.${cls}[data-slot="${name}"]`)));
+		const drop = (c: HTMLElement) => {
+			const section = c.dataset.section as Slot["section"] | undefined;
+			c.remove();
+			if (section) this.remeasure(view, section);
+		};
+		let slot = locate && path ? locate() : null;
+		if (!slot || !path) {
+			existing.forEach(drop);
 			return null;
 		}
-		this.keepOpen(host, path);
+		const want = slot;
+		let host = existing.find((c) => want.placed(c) && c.dataset.path === path) ?? existing.find((c) => c.dataset.path === path);
+		for (const c of existing) if (c !== host) drop(c);
+
+		let fresh: HTMLElement | null = null;
+		if (!host || host.dataset.sig !== sig) {
+			fresh = document.createElement("div");
+			render(fresh);
+			if (!fresh.firstChild) {
+				if (host) drop(host);
+				return null;
+			}
+			this.restoreOpen(fresh, path);
+		}
+
+		if (!host) {
+			host = document.createElement("div");
+			host.dataset.slot = name;
+			host.dataset.path = path;
+			host.setAttribute("contenteditable", "false");
+			// Keep the editor from moving the cursor or taking focus when the card is clicked.
+			if (name === "editor") host.addEventListener("mousedown", (e) => e.stopPropagation());
+			this.recordOpen(host, path);
+		}
+		host.className = extraCls ? `${cls} ${extraCls}` : cls;
+		if (fresh) {
+			// Swap only when something changed (e.g. the countdown to the next run), so the height stays put.
+			if (fresh.innerHTML !== host.innerHTML) host.replaceChildren(...Array.from(fresh.childNodes));
+			host.dataset.sig = sig;
+		}
+		if (!slot.placed(host)) {
+			// Locate again: a removed element may have been the reference node.
+			slot = locate?.() ?? slot;
+			slot.parent.insertBefore(host, slot.before === host ? host.nextSibling : slot.before);
+		}
+		if (slot.section) {
+			host.dataset.section = slot.section;
+			this.views.set(host, view);
+			this.watch(view, host, slot.section);
+		} else delete host.dataset.section;
 		return host;
 	}
 
-	/** Restores open rows and folds of the note and records every toggle (`toggle` does not bubble, hence capture). */
-	private keepOpen(host: HTMLElement, path: string): void {
-		const open = this.open.get(path) ?? new Set<string>();
-		this.open.set(path, open);
-		host.querySelectorAll<HTMLDetailsElement>("details[data-hv-key]").forEach((d) => {
+	/** Reports height changes of a card in the reading view's header or footer to the renderer. */
+	private watch(view: MarkdownView, host: HTMLElement, section: "header" | "footer"): void {
+		const h = host.offsetHeight;
+		if (host.isConnected && h && this.heights.get(host) !== h) {
+			this.heights.set(host, h);
+			this.remeasure(view, section);
+		}
+		if (typeof ResizeObserver === "undefined") return;
+		if (!this.resize) {
+			this.resize = new ResizeObserver((entries) => {
+				for (const entry of entries) {
+					const target = entry.target as HTMLElement;
+					const which = target.dataset.section as Slot["section"] | undefined;
+					const height = target.offsetHeight;
+					// Detached or hidden (other mode): nothing to report, the renderer measures on attach.
+					if (!which || !target.isConnected || !height || this.heights.get(target) === height) continue;
+					this.heights.set(target, height);
+					const owner = this.views.get(target);
+					if (owner) this.remeasure(owner, which);
+				}
+			});
+		}
+		if (this.observed.has(host)) return;
+		this.observed.add(host);
+		this.resize.observe(host);
+	}
+
+	/** Tells the reading view to measure its header or footer again (as Obsidian does when it changes them itself). */
+	private remeasure(view: MarkdownView, section: "header" | "footer"): void {
+		const r = previewRenderer(view);
+		const s = r?.[section];
+		if (!s || typeof s.resetCompute !== "function" || typeof r?.queueRender !== "function") return;
+		s.resetCompute();
+		r.queueRender();
+	}
+
+	private restoreOpen(target: HTMLElement, path: string): void {
+		const open = this.open.get(path);
+		if (!open?.size) return;
+		target.querySelectorAll<HTMLDetailsElement>("details[data-hv-key]").forEach((d) => {
 			if (open.has(d.dataset.hvKey ?? "")) d.open = true;
 		});
+	}
+
+	/** Records every toggle of the rows and folds of the note (`toggle` does not bubble, hence capture). */
+	private recordOpen(host: HTMLElement, path: string): void {
 		host.addEventListener(
 			"toggle",
 			(e) => {
 				const d = e.target as HTMLDetailsElement;
 				const key = d.dataset?.hvKey;
 				if (!key) return;
+				const open = this.open.get(path) ?? new Set<string>();
+				this.open.set(path, open);
 				if (d.open) open.add(key);
 				else open.delete(key);
 			},

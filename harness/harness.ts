@@ -96,6 +96,9 @@ const view = params.get("view") ?? "card-vm";
 const theme = params.get("theme") ?? "light";
 const now = Date.parse(params.get("now") ?? "2026-11-26T15:00:00+01:00");
 document.body.classList.add(theme === "dark" ? "theme-dark" : "theme-light");
+/** &phone=1: like Obsidian on a phone (body classes, larger UI fonts, note cards compact as Platform.isPhone makes them). */
+const phone = params.get("phone") === "1";
+if (phone) document.body.classList.add("is-mobile", "is-phone");
 
 const env: RenderEnv = {
 	now,
@@ -146,6 +149,7 @@ function header(title: string, props: [string, string][]) {
 }
 
 function card(path: string, opts: CardOptions = {}, side = false) {
+	if (phone) opts = { compact: true, ...opts };
 	const note = noteRef(path);
 	const data = index.byNote.get(path);
 	const head = header(note.name, [
@@ -156,10 +160,12 @@ function card(path: string, opts: CardOptions = {}, side = false) {
 	const host = el(head, "div", "hv-auto-card is-top");
 	if (data) renderNoteCard(host, { note, ...data }, index, env, side ? { backup: false, tasks: false } : opts);
 	if (data && side) {
-		// As the injector does it: absolute in the header, right of the text column.
-		sizer.classList.add("hv-side-host");
-		const col = el(head, "div", "hv-auto-side");
-		col.style.left = `${sizer.getBoundingClientRect().width + 32}px`;
+		// As the injector does it: a zero-height anchor at the top of the header, the column absolute in it.
+		const anchor = document.createElement("div");
+		anchor.className = "hv-auto-side";
+		head.prepend(anchor);
+		const col = el(anchor, "div", "hv-side-col");
+		col.style.left = `${anchor.getBoundingClientRect().width + 32}px`;
 		renderNoteCard(col, { note, ...data }, index, env, { app: false, energy: false, network: false, ha: false, compact: true });
 	}
 	const p = el(sizer, "div", "markdown-rendered");

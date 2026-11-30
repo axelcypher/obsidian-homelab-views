@@ -1,6 +1,6 @@
 import { Keymap, MarkdownRenderChild, Platform, Plugin, TFile, debounce, parseYaml, setIcon } from "obsidian";
 import { HomelabStore } from "./store";
-import { CardInjector } from "./inject";
+import { CardInjector, remeasureSection } from "./inject";
 import { DEFAULT_SETTINGS, HomelabViewsSettingTab, HomelabViewsSettings, cardPosition } from "./settings";
 import { NoteRef, inFolder, isPrivatePath, noteRef } from "./model/index";
 import { clear, el } from "./render/dom";
@@ -344,6 +344,7 @@ class HomelabBlock extends MarkdownRenderChild {
 
 	onload() {
 		this.render();
+		this.watchHeight();
 		// A tree depends only on its own source; no refresh (keeps focus and scroll while reading).
 		if (this.kind === "homelab-tree" || this.kind === "homelab-flow") return;
 		this.registerEvent(this.plugin.store.on("changed", () => this.render()));
@@ -353,6 +354,21 @@ class HomelabBlock extends MarkdownRenderChild {
 			return;
 		}
 		this.registerInterval(window.setInterval(() => this.render(), 60_000));
+	}
+
+	/** Reports height changes (late rendering, opened folds) to the reading view, see remeasureSection. */
+	private watchHeight() {
+		if (typeof ResizeObserver === "undefined") return;
+		let last = 0;
+		const ro = new ResizeObserver(() => {
+			const h = this.containerEl.offsetHeight;
+			// Detached (scrolled far away) or hidden: the renderer measures on attach.
+			if (!h || h === last) return;
+			last = h;
+			remeasureSection(this.plugin.app, this.containerEl);
+		});
+		ro.observe(this.containerEl);
+		this.register(() => ro.disconnect());
 	}
 
 	private render() {
