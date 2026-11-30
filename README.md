@@ -90,8 +90,12 @@ top (or bottom) of the note, in reading view and Live Preview:
 - **Compact rows**: in the position *seitlich* and on phones, backups and tasks show as one line each
   (badge, title, schedule, next run); a click opens the full card in place. Open rows stay open
   when the card refreshes.
-- **Long secret lists** (more than 6 paths) start folded: one line “22 Pfade · 2 eigene, 20 von
-  anderen Apps”, a click shows all.
+- **Secrets and data paths** of an app always start folded, with a one-line summary: secrets as
+  “22 Pfade · 2 eigene, 20 von anderen Apps” (or “2 Pfade · 5 Schlüssel”), data as what the paths hold
+  (“Uploads, PostgreSQL”, otherwise the last part of each path). A click shows the full list; open
+  folds stay open when the card refreshes.
+- **Phones**: smaller spacing and text, the card head icon shrinks, interface names in the address
+  list are left out, and long paths wrap instead of running out of the card.
 
 **Position *seitlich*** (default): backups and tasks go as compact rows into the margin right of the
 readable text, like an infobox; app, energy, network and Home Assistant stay in the card on top. The
@@ -100,6 +104,11 @@ column needs a margin of about 350 px (readable line length on, a wide pane, no
 
 The automatic card can be switched off; a note that contains its own `homelab-card` block gets no
 automatic card.
+
+In reading view the card sits in the header section of the note (title and properties). Obsidian
+renders a note in sections and detaches those far outside the view, the header included; the plugin
+finds the header through the renderer even then, updates the card in place and reports every change
+of its height (and of the height of a code block) to the renderer, so scrolling does not jump.
 
 ## Code blocks
 
@@ -482,7 +491,8 @@ npm run shots     # visual harness: renders all views with the fixtures, light a
 
 `harness/fixtures/` contains invented notes in the style of the vault's examples
 (`homelab-docs/_beispiele/frontmatter-rendering/`), among them one with deliberate schema errors. The harness page (`harness/out/index.html`) imitates Obsidian's
-default theme variables, so the styles can be checked outside Obsidian.
+default theme variables, so the styles can be checked outside Obsidian. `&phone=1` imitates Obsidian on
+a phone (body classes `is-mobile is-phone`, larger UI fonts, compact note cards); the phone shots use it.
 
 Source layout: `src/model` (parsers and validators), `src/schedule` (time zones, next run,
 occurrences, overlaps), `src/render` (DOM renderers, no Obsidian dependency), `src/main.ts`,

@@ -195,14 +195,17 @@
 }
 .markdown-source-view.is-live-preview:not(.is-readable-line-width) .hv-auto-card { max-width: none; }
 
-/* Side column: backups and tasks as compact rows beside the readable text (wide panes only). */
-.hv-side-host { position: relative; overflow: visible; }
-.hv-auto-side {
+/*
+ * Side column: backups and tasks as compact rows beside the readable text (wide panes only).
+ * A zero-height anchor at the top of the header holds the absolutely positioned column, so
+ * neither the text nor Obsidian's own elements move.
+ */
+.hv-auto-side { position: relative; height: 0; overflow: visible; z-index: 1; }
+.hv-side-col {
 	position: absolute;
 	top: 0;
 	left: calc(100% + 32px);
 	width: 300px;
-	z-index: 1;
 }
 
 .hv-note { display: flex; flex-direction: column; gap: var(--size-4-4); }
@@ -404,20 +407,24 @@
 .hv-row-body > .hv-card > .hv-bk-head,
 .hv-row-body > .hv-card > .hv-bk-title { display: none; }
 
-/* Long lists in a card (secrets) start folded. */
+/* Secrets and data paths in a card start folded, with a short summary. */
 .hv-fold > .hv-fold-sum {
 	list-style: none;
 	cursor: pointer;
 	display: inline-flex;
-	align-items: center;
+	align-items: baseline;
 	gap: 4px;
 	color: var(--text-muted);
 }
 .hv-fold > .hv-fold-sum::-webkit-details-marker { display: none; }
 .hv-fold > .hv-fold-sum:hover { color: var(--text-normal); }
-.hv-root .hv-fold-chevron { transition: transform 0.12s ease; }
+.hv-root .hv-fold-chevron { align-self: center; transition: transform 0.12s ease; }
 .hv-fold[open] .hv-fold-chevron { transform: rotate(90deg); }
 .hv-fold-body { margin-top: 6px; }
+.hv-fold { min-width: 0; }
+.hv-fold > .hv-fold-sum { max-width: 100%; }
+.hv-fold-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-fold[open] > .hv-fold-sum .hv-fold-text { white-space: normal; }
 
 .hv-bk-title { margin-top: 9px; font-weight: 600; font-size: var(--font-ui-medium); line-height: 1.35; overflow-wrap: anywhere; }
 .hv-root .hv-bk-id {
@@ -905,14 +912,54 @@ input.hv-invalid { border-color: var(--text-error) !important; }
 
 /* --------------------------------------------------------- narrow */
 
+/* Obsidian on phones sizes UI text like the note text (15–16 px); the cards stay a step smaller. */
+.is-phone .hv-root { font-size: calc(var(--font-ui-small) * 0.93); }
+
+/* Phones (and other narrow panes): tighter cards, smaller spacing, nothing runs out of the card. */
 @media (max-width: 480px) {
-	.hv-card { padding: 12px 13px; }
-	.hv-bk { padding: 12px 13px 13px 15px; }
-	.hv-table-wrap.is-flush { margin: 10px -13px -12px; }
-	.hv-addr-list { column-gap: 14px; }
+	.hv-root { line-height: 1.35; }
+	.hv-root .hv-badge { padding: 0 6px; line-height: 1.5; }
+	.hv-note { gap: 10px; }
+	.hv-section { gap: 6px; }
+	.hv-section-head { gap: 2px 8px; padding: 0 1px; }
+	.hv-section-title { font-size: var(--font-ui-small); }
+	.hv-card { padding: 9px 11px 10px; }
+	.hv-bk { padding: 9px 11px 10px 13px; }
+	.hv-bk::before { top: 10px; bottom: 10px; }
+	.hv-bk-grid { gap: 8px; }
+	.hv-bk-title { margin-top: 6px; font-size: var(--font-ui-small); }
+	.hv-card-head { gap: 9px; }
+	.hv-root .hv-card-icon { --icon-size: 15px; width: 26px; height: 26px; }
+	.hv-card-title { font-size: var(--font-ui-small); }
+	.hv-card-sub { font-size: var(--font-ui-smaller); }
+	.hv-card-body { margin-top: 8px; padding-top: 2px; }
+	.hv-fields { column-gap: 10px; row-gap: 4px; margin-top: 7px; }
+	.hv-card-body > .hv-fields:first-child { margin-top: 7px; }
+	.hv-field-k { font-size: var(--font-ui-smaller); }
+	.hv-root .hv-field-v .hv-copy { white-space: normal; overflow-wrap: anywhere; }
+	.hv-root .hv-label { margin: 8px 0 4px; }
+	.hv-root .hv-subhead { margin: 9px 0 4px; }
+	.hv-root table.hv-table th,
+	.hv-root table.hv-table td { padding: 6px 8px; }
+	.hv-root table.hv-table th:first-child,
+	.hv-root table.hv-table td:first-child { padding-left: 11px; }
+	.hv-root table.hv-table th:last-child,
+	.hv-root table.hv-table td:last-child { padding-right: 11px; }
+	.hv-table-wrap.is-flush { margin: 8px -11px -10px; }
+	.hv-addr-list { column-gap: 10px; row-gap: 2px; }
+	.hv-addr-subnet > .hv-faint { display: none; }
+	.hv-root .hv-addr-mac { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-ui-smaller); }
+	.hv-row-list { gap: 5px; }
+	.hv-row > .hv-row-sum { padding: 5px 10px 6px 12px; gap: 1px; }
+	.hv-row:not([open]) .hv-row-title { font-size: inherit; }
+	.hv-bk.hv-row::before { top: 8px; bottom: 8px; }
+	.hv-row-body { padding: 0 10px 9px 12px; }
+	.hv-fold-body { margin-top: 4px; }
 	.hv-section-next { margin-left: 0; width: 100%; }
 	.hv-toolbar-meta { margin-left: 0; }
 	.hv-root table.has-sticky td:first-child { max-width: 120px; white-space: normal; overflow-wrap: anywhere; }
+	.hv-root table.has-sticky td:first-child { min-width: 100px; overflow-wrap: break-word; }
+	.hv-root table.has-sticky td:first-child .hv-name-cell { white-space: normal; }
 	.hv-problems-list { grid-template-columns: max-content minmax(0, 1fr); }
 	.hv-root .hv-problem-block { display: none; }
 }
