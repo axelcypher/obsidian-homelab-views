@@ -129,7 +129,7 @@ export class HomelabViewsSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Set folgt der Notiz")
-			.setDesc("Öffnest du eine Notiz, die im gewählten Set nicht vorkommt, wechselt die Navigation zum Set ihres Ordners (nächste _nav.md darüber).")
+			.setDesc("Öffnest du eine Notiz, die im sichtbaren Set nicht vorkommt, wechselt die Seitenleiste zum Tab des Sets ihres Ordners (nächste _nav.md darüber).")
 			.addToggle((t) =>
 				t.setValue(s.docNavFollow).onChange(async (v) => {
 					s.docNavFollow = v;

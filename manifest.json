@@ -1,7 +1,7 @@
 {
   "id": "axlc-homelab-views",
   "name": "Homelab Views",
-  "version": "1.15.2",
+  "version": "1.16.0",
   "minAppVersion": "1.4.0",
   "description": "Cards, tables and a weekly schedule from the app, energy, Home Assistant, backup, tasks and network-flow frontmatter of the homelab docs, plus collapsible tree views, flow diagrams, firewall rule tables and a docs navigation panel from _nav.md files.",
   "author": "axelcypher",
