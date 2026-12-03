@@ -14,10 +14,10 @@ const only = process.argv.slice(3);
 fs.mkdirSync(outDir, { recursive: true });
 
 const page = pathToFileURL(path.join(here, "out", "index.html")).href;
-const desktop = ["card-vm", "card-app", "card-energy", "card-ha", "backups", "schedule", "tasks", "network", "energy", "ha", "tree", "flow", "firewall"];
+const desktop = ["card-vm", "card-app", "card-energy", "card-ha", "backups", "schedule", "tasks", "network", "energy", "ha", "tree", "flow", "firewall", "nav"];
 const extra = ["card-vm-compact", "card-vm-open", "card-sso", "card-sso-open", "card-pbs", "card-firewall", "card-switch", "card-gallery", "card-error", "card-game", "card-cluster", "card-zigbee", "backups-flat", "tree-error", "card-ha-scripts", "card-ha-registry", "ha-matrix", "ha-deviations", "flow-error", "firewall-app"];
 const wide = ["card-vm-side"];
-const phone = ["card-vm-compact", "card-vm-open", "card-vm", "card-app", "card-sso", "card-energy", "card-ha", "backups", "schedule", "tasks", "network", "energy", "ha", "tree", "flow", "firewall"];
+const phone = ["card-vm-compact", "card-vm-open", "card-vm", "card-app", "card-sso", "card-energy", "card-ha", "backups", "schedule", "tasks", "network", "energy", "ha", "tree", "flow", "firewall", "nav"];
 
 const jobs = [];
 for (const view of [...desktop, ...extra]) for (const theme of ["light", "dark"]) jobs.push({ view, theme, width: 900, name: `${view}-${theme}` });

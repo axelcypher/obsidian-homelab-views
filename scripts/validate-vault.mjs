@@ -1,5 +1,5 @@
 // Prüft alle Frontmatter-Blöcke (network-flow, backup, tasks, app, energy, ha, ha-registry) im Vault mit dem Kern
-// des Plugins Homelab Views, dazu alle Codeblöcke homelab-tree, homelab-flow und homelab-firewall. Aufruf:
+// des Plugins Homelab Views, dazu alle Codeblöcke homelab-tree, homelab-flow und homelab-firewall und jede _nav.md. Aufruf:
 //   HV_PLUGIN=<Pfad zum Checkout von obsidian-homelab-views> node validate_vault.mjs <vault-root oder homelab-docs/docs> [--overlaps]
 // Voraussetzung im Plugin-Checkout: npm ci && npm test (erzeugt build/test/core.mjs).
 // Letzte Zeile muss "issues 0" zeigen. Ordner _privat/_private werden übersprungen.
@@ -108,7 +108,45 @@ if (core.collectFirewall) {
     console.log("ISSUE", pr.path, "homelab-firewall", line ? `Zeile ${pr.line + Number(line[1])}` : `Block Zeile ${pr.line}`, i.message);
   }
 }
-console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "ha entries", (idx.ha ?? []).length, "ha-registry", (idx.haRegistries ?? []).length, "ha deviations", deviations, "tree blocks", trees, "flow blocks", flows, "firewall rules", fwRules, "issues", issues);
+// Doku-Navigation: jede _nav.md im Vault; Links müssen eindeutig auf eine Notiz zeigen (wie Obsidians Linkauflösung,
+// mehrdeutige Basenamen mit Pfad schreiben).
+let navSets = 0;
+if (core.parseNav) {
+  const files = []; const navs = [];
+  const all = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    if (e.name.startsWith("_priv") || e.name.startsWith(".") || e.name === "node_modules") continue;
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) all(p); else { const rel = path.relative(root, p).split(path.sep).join("/"); files.push(rel); if (e.name === "_nav.md") navs.push(rel); }
+  } };
+  all(root);
+  const byPath = new Map(files.map((f) => [f.toLowerCase(), f]));
+  const byBase = new Map();
+  for (const f of files) { const b = f.split("/").pop().toLowerCase(); byBase.set(b, [...(byBase.get(b) ?? []), f]); }
+  const withExt = (t) => (/\.[a-z0-9]{1,5}$/i.test(t.split("/").pop()) ? t : t + ".md");
+  const resolveNav = (target, from) => {
+    const t = withExt(target).toLowerCase();
+    if (t.includes("/")) {
+      const rel = path.posix.normalize(path.posix.join(path.posix.dirname(from).toLowerCase(), t));
+      if (byPath.has(rel)) return { ok: true };
+      if (byPath.has(t)) return { ok: true };
+      const hits = files.filter((f) => f.toLowerCase().endsWith("/" + t));
+      return hits.length === 1 ? { ok: true } : hits.length ? { ok: false, why: `mehrdeutig (${hits.length} Treffer)` } : { ok: false, why: "nicht gefunden" };
+    }
+    const hits = byBase.get(t) ?? [];
+    return hits.length === 1 ? { ok: true } : hits.length ? { ok: false, why: `mehrdeutig: ${hits.join(", ")}` } : { ok: false, why: "nicht gefunden" };
+  };
+  for (const rel of navs) {
+    navSets++;
+    const set = core.parseNav(fs.readFileSync(path.join(root, rel), "utf8"), rel);
+    for (const i of set.issues) { issues++; console.log("ISSUE", rel, "_nav.md", `Zeile ${i.line}`, i.message); }
+    core.walkItems(set, (it) => {
+      if (it.link?.kind !== "note") return;
+      const r = resolveNav(it.link.target, rel);
+      if (!r.ok) { issues++; console.log("ISSUE", rel, "_nav.md", `Zeile ${it.line}`, `[[${it.link.target}]]`, r.why); }
+    });
+  }
+}
+console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "ha entries", (idx.ha ?? []).length, "ha-registry", (idx.haRegistries ?? []).length, "ha deviations", deviations, "tree blocks", trees, "flow blocks", flows, "firewall rules", fwRules, "nav sets", navSets, "issues", issues);
 if (process.argv[3] === "--overlaps") {
   const blocks = [];
   for (const e of idx.tasks) { const b = e.block; if (b.schedule?.kind === "times" && b.tz) blocks.push({ key: e.key, id: b.id, notePath: e.note.path, type: "task", taskKind: b.kind, graceMs: b.durationMs, schedule: b.schedule, tz: b.tz }); }

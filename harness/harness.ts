@@ -24,11 +24,14 @@ import { optionNotice } from "../src/render/common";
 import yaml from "js-yaml";
 import { FwBlockRecord, collectFirewall, findFirewallBlocks, firewallOptions, hasFirewallRules, parseFirewall, splitFirewallSource } from "../src/model/firewall";
 import { renderFirewallBlock, renderFirewallView } from "../src/render/firewall";
+import { parseNav, sortSets } from "../src/nav/model";
+import { renderNavPanel, expandTo, NavState } from "../src/nav/render";
 
 declare const __RECORDS__: NoteRecord[];
 declare const __TREES__: { path: string; source: string }[];
 declare const __FLOWS__: { path: string; source: string }[];
 declare const __TEXTS__: { path: string; text: string }[];
+declare const __NAVS__: { path: string; text: string }[];
 
 // Simplified Lucide icons (24×24, stroke), as Obsidian's setIcon would render them.
 const ICONS: Record<string, string> = {
@@ -77,6 +80,10 @@ const ICONS: Record<string, string> = {
 	"chevron-right": '<path d="m9 18 6-6-6-6"/>',
 	"chevrons-up-down": '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
 	"chevrons-down-up": '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
+	"right-triangle": '<path d="M3 8L12 17L21 8" fill="none"/>',
+	"locate-fixed": '<line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
+	pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+	"book-open": '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
 	eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
 	bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
 	monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
@@ -96,6 +103,8 @@ const view = params.get("view") ?? "card-vm";
 const theme = params.get("theme") ?? "light";
 const now = Date.parse(params.get("now") ?? "2026-11-26T15:00:00+01:00");
 document.body.classList.add(theme === "dark" ? "theme-dark" : "theme-light");
+// &app=1: Obsidian's own app.css (copied by HV_APP_CSS at build time) instead of the approximation.
+if (params.get("app") === "1") document.querySelector<HTMLLinkElement>('link[href="obsidian.css"]')?.setAttribute("href", "obsidian-app.css");
 /** &phone=1: like Obsidian on a phone (body classes, larger UI fonts, note cards compact as Platform.isPhone makes them). */
 const phone = params.get("phone") === "1";
 if (phone) document.body.classList.add("is-mobile", "is-phone");
@@ -297,4 +306,23 @@ else if (view === "firewall" || view === "firewall-app") {
 } else if (view === "energy")
 	block("Energiegeräte", "homelab-energy", (c) => renderEnergy(c, index.energy, index, env, energyOptions(null).opts, {}));
 
+else if (view === "nav") {
+	// Doku-Navigation in a side panel; links named "… (fehlt)" do not resolve, the active note is authentik.
+	const leaf = el(page, "div", "workspace-leaf-content hv-harness-leaf");
+	const content = el(leaf, "div", "view-content hv-nav-view");
+	const sets = sortSets(__NAVS__.map((n) => parseNav(n.text, n.path)));
+	const state: NavState = { filter: params.get("filter") ?? "" };
+	const resolve = (t: string) => (t.includes("(fehlt)") ? undefined : t);
+	const navEnv = {
+		prefix: "hv",
+		icon: env.icon,
+		resolve: (l: { target: string }) => resolve(l.target),
+		open: () => {},
+		edit: () => {},
+	};
+	expandTo(sets[0], "authentik", state, (l) => resolve(l.target));
+	expandTo(sets[0], "k3s-Update von Hand", state, (l) => resolve(l.target));
+	const draw = () => renderNavPanel(content, { sets, activePath: "authentik" }, state, navEnv, () => {});
+	draw();
+}
 void pending.then(() => document.body.setAttribute("data-ready", "1"));

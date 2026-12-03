@@ -2,7 +2,7 @@
   "name": "axlc-homelab-views",
   "version": "1.13.0",
   "private": true,
-  "description": "Renders the app, energy, Home Assistant, backup, tasks and network-flow frontmatter of the homelab docs as note cards, tables and a schedule timeline, plus collapsible tree views, flow diagrams and firewall rule tables.",
+  "description": "Renders the app, energy, Home Assistant, backup, tasks and network-flow frontmatter of the homelab docs as note cards, tables and a schedule timeline, plus collapsible tree views, flow diagrams, firewall rule tables and a docs navigation panel.",
   "main": "main.js",
   "scripts": {
     "build": "tsc --noEmit && esbuild src/main.ts --bundle --format=cjs --platform=browser --target=es2020 --external:obsidian --external:electron --minify-whitespace --minify-syntax --outfile=main.js",

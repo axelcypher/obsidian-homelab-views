@@ -255,7 +255,7 @@ export function parseNav(text: string, path: string): NavSet {
 	let stack: { indent: number; item: NavItem }[] = [];
 	let fence: string | null = null;
 	let inComment = false;
-	let sawTitle = title !== null;
+	let sawH1 = false;
 	const used = new Map<string, number>();
 	const keyFor = (parentKey: string, label: string): string => {
 		const base = `${parentKey}/${label}`;
@@ -300,9 +300,10 @@ export function parseNav(text: string, path: string): NavSet {
 		const h = HEADING.exec(rest);
 		if (h) {
 			const text = plain(parseItemText(h[2]).label);
-			if (h[1].length === 1 && !sawTitle) {
-				title = text;
-				sawTitle = true;
+			// The first H1 names the file (and the set, if the frontmatter has no title); it is no section.
+			if (h[1].length === 1 && !sawH1) {
+				if (!title) title = text;
+				sawH1 = true;
 			} else section = newSection(text, no);
 			stack = [];
 			continue;
@@ -313,7 +314,7 @@ export function parseNav(text: string, path: string): NavSet {
 		const parsed = parseItemText(l[2] ?? "");
 		if (parsed.problem) issues.push({ line: no, message: parsed.problem });
 		if (!parsed.label && !parsed.link) {
-			issues.push({ line: no, message: "Listenpunkt ohne Text" });
+			if (!parsed.problem) issues.push({ line: no, message: "Listenpunkt ohne Text" });
 			continue;
 		}
 		while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
