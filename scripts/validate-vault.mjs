@@ -106,7 +106,7 @@ if (core.parseTree) {
           if (kind === "toc") {
             const walkRows = (rows) => { for (const r of rows) {
               for (const c of r.cells) for (const l of core.richLinks(c.segs)) {
-                if (!l.target) continue;
+                if (!l.target || l.target.startsWith("<")) continue; // Platzhalter in Vorlagen: [[<Notiz>]]
                 const k = l.target.toLowerCase();
                 if (!noteNames.has(k) && !noteNames.has(k.split("/").pop())) { issues++; console.log("ISSUE", rel, block, `Zeile ${fence + r.line}`, `Notiz „${l.target}“ nicht gefunden`); }
               }
