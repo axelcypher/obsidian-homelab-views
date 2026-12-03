@@ -1,6 +1,7 @@
 /**
  * Doku-Navigation, shared module (see model.ts): Obsidian glue. Finds every `_nav.md`, keeps the
- * parsed sets current and shows them in a side panel (ItemView).
+ * parsed sets current and shows each set in its own side panel (ItemView), one sidebar tab per set
+ * with the set's title and icon.
  *
  * Several plugins carry this module (DOC_NAV_PLUGINS). Each has its own view type, command ids
  * (Obsidian prefixes them with the plugin id), CSS prefix and setting. When more than one of them
@@ -11,7 +12,7 @@
 import { ItemView, Keymap, MarkdownView, Menu, Plugin, TFile, TFolder, WorkspaceLeaf, debounce, setIcon } from "obsidian";
 import type { ViewStateResult } from "obsidian";
 import { NAV_FILE, NavSet, isNavPath, parseNav, setForPath, sortSets } from "./model";
-import { NavEnv, NavState, NoteLink, currentSet, expandTo, renderNavPanel, setHas } from "./render";
+import { NavEnv, NavState, NoteLink, expandTo, renderNavPanel, setHas } from "./render";
 
 /** Plugins with this module, by priority. */
 export const DOC_NAV_PLUGINS: { id: string; name: string }[] = [
@@ -52,7 +53,7 @@ export class DocNav {
 	private ribbon: HTMLElement | null = null;
 	private unloading = false;
 	private ready = false;
-	readonly refresh = debounce(() => this.renderViews(false), 200, true);
+	readonly refresh = debounce(() => void this.setsChanged(), 200, true);
 	private rescan = debounce(() => void this.scan(), 300, true);
 
 	constructor(
@@ -104,7 +105,7 @@ export class DocNav {
 		);
 		// New and removed notes change which links resolve.
 		plugin.registerEvent(app.metadataCache.on("resolved", () => this.ready && this.refresh()));
-		plugin.registerEvent(app.workspace.on("file-open", () => this.views.forEach((v) => v.activeChanged())));
+		plugin.registerEvent(app.workspace.on("file-open", () => this.fileOpened()));
 		// Another plugin with this module was loaded, unloaded or switched its navigation.
 		plugin.registerEvent(app.workspace.on(DOC_NAV_EVENT as "quit", () => this.update()));
 
@@ -180,16 +181,83 @@ export class DocNav {
 		this.refresh();
 	}
 
-	/** Opens (or shows) the panel; a new one goes to the left sidebar. */
+	/** The panels of this plugin (also ones Obsidian has not loaded yet). */
+	private leaves(): WorkspaceLeaf[] {
+		return this.plugin.app.workspace.getLeavesOfType(this.cfg.viewType);
+	}
+
+	/** The panel showing the set at `path`. */
+	private leafFor(path: string): WorkspaceLeaf | undefined {
+		return this.leaves().find((l) => leafSet(l) === path);
+	}
+
+	/**
+	 * Opens the navigation: one panel per set in the left sidebar, then shows the panel of the set
+	 * the open note belongs to (or the first set).
+	 */
 	async open(): Promise<void> {
 		const { workspace } = this.plugin.app;
-		let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(this.cfg.viewType)[0] ?? null;
-		if (leaf && !(leaf.view instanceof DocNavView)) await this.rebuild(leaf);
-		if (!leaf) {
-			leaf = workspace.getLeftLeaf(false) ?? workspace.getLeaf("tab");
-			await leaf.setViewState({ type: this.cfg.viewType, active: true });
+		await this.revive();
+		await this.syncLeaves(true);
+		const sets = this.sortedSets();
+		const file = workspace.getActiveFile();
+		const want = (file && setForPath(sets, file.path)?.path) || sets[0]?.path;
+		const leaf = (want && this.leafFor(want)) || this.leaves()[0];
+		if (leaf) await workspace.revealLeaf(leaf);
+	}
+
+	/**
+	 * Gives every set its own panel: panels without a valid set (older versions had one panel for
+	 * all sets) take a set that has none, panels of removed sets close, and with `create` missing
+	 * panels are added to the left sidebar. Without any set one panel stays to show the hint.
+	 */
+	private async syncLeaves(create: boolean): Promise<void> {
+		if (this.unloading || !this.active()) return;
+		const { workspace } = this.plugin.app;
+		const sets = this.sortedSets();
+		const taken = new Set<string>();
+		const free: WorkspaceLeaf[] = [];
+		for (const leaf of this.leaves()) {
+			const path = leafSet(leaf);
+			if (path && this.sets.has(path) && !taken.has(path)) taken.add(path);
+			else free.push(leaf);
 		}
-		await workspace.revealLeaf(leaf);
+		for (const set of sets) {
+			if (taken.has(set.path)) continue;
+			const leaf = free.shift() ?? (create ? workspace.getLeftLeaf(false) : null);
+			if (!leaf) continue;
+			await leaf.setViewState({ type: this.cfg.viewType, state: { nav: { set: set.path } } });
+			taken.add(set.path);
+		}
+		if (!sets.length && !taken.size && create && !free.length) {
+			const leaf = workspace.getLeftLeaf(false);
+			if (leaf) await leaf.setViewState({ type: this.cfg.viewType });
+			return;
+		}
+		for (const leaf of sets.length ? free : free.slice(1)) leaf.detach();
+	}
+
+	/** Sets were read, changed or removed: adjust the panels (when the navigation is open) and redraw. */
+	private async setsChanged(): Promise<void> {
+		if (this.ready && this.leaves().length) await this.syncLeaves(true);
+		this.renderViews(false);
+	}
+
+	/** A note was opened: with "follow", a visible panel switches to the tab of the note's set. */
+	private fileOpened(): void {
+		const file = this.plugin.app.workspace.getActiveFile();
+		if (file && this.active() && this.cfg.follow()) {
+			const shown = [...this.views].find((v) => v.containerEl.isShown());
+			const current = shown?.set();
+			const home = setForPath(this.sortedSets(), file.path);
+			if (shown && home && current !== home) {
+				const env = this.env(shown);
+				const inCurrent = current && setHas(current, file.path, (l) => env.resolve(l, current.path));
+				const leaf = !inCurrent && this.leafFor(home.path);
+				if (leaf) void this.plugin.app.workspace.revealLeaf(leaf);
+			}
+		}
+		this.views.forEach((v) => v.activeChanged());
 	}
 
 	/**
@@ -198,8 +266,8 @@ export class DocNav {
 	 */
 	private async revive(): Promise<void> {
 		if (this.unloading) return;
-		for (const leaf of this.plugin.app.workspace.getLeavesOfType(this.cfg.viewType)) {
-			if (!(leaf.view instanceof DocNavView)) await this.rebuild(leaf);
+		for (const leaf of this.leaves()) {
+			if (!(leaf.view instanceof DocNavView) && !(leaf as { isDeferred?: boolean }).isDeferred) await this.rebuild(leaf);
 		}
 	}
 
@@ -213,7 +281,7 @@ export class DocNav {
 	/** On the first start with the navigation, put the panel into the left sidebar once. */
 	private async placeOnce(): Promise<void> {
 		if (this.cfg.placed() || !this.active() || !this.sets.size) return;
-		if (!this.plugin.app.workspace.getLeavesOfType(this.cfg.viewType).length) await this.open();
+		if (!this.leaves().length) await this.open();
 		await this.cfg.markPlaced();
 	}
 
@@ -284,12 +352,17 @@ export class DocNavView extends ItemView {
 		return this.nav?.cfg.viewType ?? "";
 	}
 
+	/** The set this panel shows. */
+	set(): NavSet | undefined {
+		return this.state.set ? this.nav?.sets.get(this.state.set) : undefined;
+	}
+
 	getDisplayText(): string {
-		return "Doku-Navigation";
+		return this.set()?.title ?? "Doku-Navigation";
 	}
 
 	getIcon(): string {
-		return "list-tree";
+		return this.set()?.icon || "list-tree";
 	}
 
 	async onOpen(): Promise<void> {
@@ -322,19 +395,10 @@ export class DocNavView extends ItemView {
 
 	revealActive(scroll: boolean): void {
 		const file = this.app.workspace.getActiveFile();
-		const sets = this.nav.sortedSets();
-		if (file && sets.length && this.nav.active()) {
+		const set = this.set();
+		if (file && set && this.nav.active()) {
 			const env = this.nav.env(this);
-			let set = currentSet(sets, this.state);
-			const resolveIn = (s: NavSet) => (l: NoteLink) => env.resolve(l, s.path);
-			if (this.nav.cfg.follow() && set && !setHas(set, file.path, resolveIn(set))) {
-				const home = setForPath(sets, file.path);
-				if (home && home !== set) {
-					set = home;
-					this.state.set = home.path;
-				}
-			}
-			if (set) expandTo(set, file.path, this.state, resolveIn(set));
+			expandTo(set, file.path, this.state, (l: NoteLink) => env.resolve(l, set.path));
 		}
 		this.render(scroll);
 	}
@@ -355,6 +419,15 @@ export class DocNavView extends ItemView {
 				action: { label: `${by.name} öffnen`, run: () => void nav.handOver(this.leaf, by) },
 			};
 		const file = this.app.workspace.getActiveFile();
-		renderNavPanel(this.contentEl, { sets: nav.sortedSets(), activePath: file?.path ?? null, notice, reveal }, this.state, env, () => this.save());
+		const set = this.set();
+		renderNavPanel(this.contentEl, { sets: set ? [set] : [], activePath: file?.path ?? null, notice, reveal }, this.state, env, () => this.save());
+		// Title and icon of the tab follow the set's frontmatter.
+		(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
 	}
+}
+
+/** The set path a panel shows, from its saved state (also for panels Obsidian has not loaded yet). */
+function leafSet(leaf: WorkspaceLeaf): string | undefined {
+	const state = leaf.getViewState().state as { nav?: { set?: unknown } } | undefined;
+	return typeof state?.nav?.set === "string" ? state.nav.set : undefined;
 }

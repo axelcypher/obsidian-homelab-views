@@ -566,15 +566,19 @@ Paragraphs are notes for whoever edits the file; the panel ignores them.
   may also be written `titel`, `symbol`, `reihenfolge`; other frontmatter keys (except tags, aliases,
   cssclasses) are reported.
 - Click opens a note (Ctrl/Cmd or middle click: new tab), hover shows the preview, right click the
-  file menu. The open note is highlighted and its branch opened; with “Set folgt der Notiz” the
-  panel switches to the set whose folder holds the note when the current set does not list it.
+  file menu. The open note is highlighted and its branch opened; with “Set folgt der Notiz” a
+  visible panel switches to the tab of the set whose folder holds the note when its own set does not
+  list it.
   Buttons: show the current note, open/close all, edit the `_nav.md`. The filter shows matching items
   with their branches; Enter opens the first hit.
 - The tree uses Obsidian's file-explorer classes, so it looks like the file explorer in every theme.
-  Open branches and the chosen set are kept in the workspace layout.
+  Open branches are kept in the workspace layout.
 
-The panel opens once in the left sidebar on the first start (ribbon icon and command “Doku-Navigation
-öffnen” bring it back). `scripts/validate-vault.mjs` checks every `_nav.md`: lines it cannot read and
+**One tab per set.** Every `_nav.md` gets its own panel, a tab in the left sidebar with the set's
+`title` and `icon`. The tabs open once on the first start; ribbon icon and command “Doku-Navigation
+öffnen” bring back missing ones and show the tab of the open note's set. A new `_nav.md` adds a tab,
+a deleted one closes its tab (while the navigation is open). A panel that Obsidian left as “plugin
+no longer active” placeholder is rebuilt on start. `scripts/validate-vault.mjs` checks every `_nav.md`: lines it cannot read and
 links that resolve to no note or to more than one.
 
 **Shared with Work Cards.** The module `src/nav/` is the same in
@@ -593,7 +597,7 @@ navigation off here. The plugins agree through `docNavActive()` on the plugin an
 | Position der Karten | seitlich | *seitlich*: backups and tasks as compact rows beside the text (falls back to compact on top); *oben*: below the properties; *unten*: at the end of the note |
 | Zeitzone für die Anzeige | `Europe/Berlin` | IANA zone for next runs and the weekly schedule |
 | Doku-Navigation zeigen | on | Side panel from every `_nav.md` (see Doku-Navigation) |
-| Set folgt der Notiz | on | Switch to the set of the open note when the current set does not list it |
+| Set folgt der Notiz | on | Show the tab of the open note's set when the visible set does not list it |
 
 Commands: **Kartenansicht in Notizen ein- oder ausschalten**, **Doku-Navigation öffnen**, **Aktuelle Notiz in der Doku-Navigation zeigen**.
 
