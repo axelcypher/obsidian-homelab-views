@@ -184,6 +184,7 @@ export class DocNav {
 	async open(): Promise<void> {
 		const { workspace } = this.plugin.app;
 		let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(this.cfg.viewType)[0] ?? null;
+		if (leaf && !(leaf.view instanceof DocNavView)) await this.rebuild(leaf);
 		if (!leaf) {
 			leaf = workspace.getLeftLeaf(false) ?? workspace.getLeaf("tab");
 			await leaf.setViewState({ type: this.cfg.viewType, active: true });
@@ -198,9 +199,15 @@ export class DocNav {
 	private async revive(): Promise<void> {
 		if (this.unloading) return;
 		for (const leaf of this.plugin.app.workspace.getLeavesOfType(this.cfg.viewType)) {
-			if (leaf.view instanceof DocNavView) continue;
-			await leaf.setViewState({ type: this.cfg.viewType, state: leaf.getViewState().state });
+			if (!(leaf.view instanceof DocNavView)) await this.rebuild(leaf);
 		}
+	}
+
+	/** Replaces a placeholder with a real panel; Obsidian keeps the view if the type stays the same. */
+	private async rebuild(leaf: WorkspaceLeaf): Promise<void> {
+		const { state } = leaf.getViewState();
+		await leaf.setViewState({ type: "empty" });
+		await leaf.setViewState({ type: this.cfg.viewType, state });
 	}
 
 	/** On the first start with the navigation, put the panel into the left sidebar once. */
@@ -268,10 +275,13 @@ export class DocNavView extends ItemView {
 	) {
 		super(leaf);
 		this.navigation = false;
+		// Obsidian's View constructor calls getViewType() before `nav` is assigned; set it again now.
+		this.containerEl.setAttribute("data-type", nav.cfg.viewType);
 	}
 
 	getViewType(): string {
-		return this.nav.cfg.viewType;
+		// `nav` is still undefined while the base constructor runs (see above).
+		return this.nav?.cfg.viewType ?? "";
 	}
 
 	getDisplayText(): string {
