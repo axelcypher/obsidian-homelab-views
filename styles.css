@@ -1711,3 +1711,53 @@ input.hv-invalid { border-color: var(--text-error) !important; }
 
 .hv-root table.hv-fw-table tr.is-disabled td { opacity: 0.55; }
 .hv-root table.hv-fw-table tr.is-disabled:hover td { opacity: 0.85; }
+
+/* ── Doku-Navigation (src/nav, shared module; Work Cards has the same rules as wc-nav-…) ── */
+.hv-nav-view { padding: 0 !important; overflow: hidden !important; display: flex; flex-direction: column; }
+.hv-nav { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.hv-nav-head { padding: var(--size-4-2) var(--size-4-2) var(--size-2-3); display: flex; flex-direction: column; gap: var(--size-2-3); }
+.hv-nav-bar { display: flex; align-items: center; gap: var(--size-2-2); min-width: 0; }
+.hv-nav-set { display: flex; align-items: center; gap: var(--size-2-3); flex: 1 1 auto; min-width: 0; }
+.hv-nav-set-icon { display: flex; color: var(--icon-color); flex: 0 0 auto; --icon-size: var(--icon-s); }
+.hv-nav-select { flex: 1 1 auto; min-width: 0; max-width: 100%; font-weight: var(--font-semibold); }
+.hv-nav-title { font-weight: var(--font-semibold); font-size: var(--font-ui-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--size-2-2); }
+.hv-nav-tools { display: flex; gap: 0; flex: 0 0 auto; }
+.hv-nav-tool { padding: var(--size-2-2); }
+.hv-nav-search { margin: 0; width: 100%; }
+.hv-nav-search input { width: 100%; }
+
+.hv-nav-issues { margin: 0 var(--size-4-2) var(--size-2-3); padding: var(--size-2-2) var(--size-4-2); border-radius: var(--radius-s); background: rgba(var(--color-orange-rgb), 0.1); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.hv-nav-issues summary { cursor: var(--cursor); display: flex; align-items: center; gap: var(--size-2-3); color: var(--color-orange); list-style: none; }
+.hv-nav-issues summary::-webkit-details-marker { display: none; }
+.hv-nav-issues-icon { display: flex; --icon-size: var(--icon-xs); }
+.hv-nav-issue { display: flex; gap: var(--size-2-3); padding: 2px 0; cursor: var(--cursor); }
+.hv-nav-issue:hover { color: var(--text-normal); }
+.hv-nav-issue-line { flex: 0 0 auto; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+
+.hv-nav-tree { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--size-2-2) var(--size-4-2) var(--size-4-8); }
+.hv-nav-section + .hv-nav-section { margin-top: var(--size-4-3); }
+.hv-nav-section-title {
+	display: flex; align-items: center; gap: var(--size-2-2);
+	padding: var(--size-2-2) var(--size-2-2) var(--size-2-2) 0; margin-bottom: var(--size-2-1);
+	font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); letter-spacing: 0.04em; text-transform: uppercase;
+	color: var(--text-faint); cursor: var(--cursor); user-select: none;
+}
+.hv-nav-section-title:hover { color: var(--text-muted); }
+.hv-nav-section-caret { display: flex; width: var(--size-4-4); justify-content: center; opacity: 0; transition: opacity 0.1s; --icon-size: 10px; }
+.hv-nav-section-title:hover .hv-nav-section-caret, .hv-nav-section.is-collapsed .hv-nav-section-caret { opacity: 1; }
+.hv-nav-section-caret svg { transition: transform 0.1s; }
+.hv-nav-section-caret.is-collapsed svg { transform: rotate(-90deg); }
+.hv-nav-tree .tree-item-self { width: auto; }
+.hv-nav-tree .tree-item-self .tree-item-inner { white-space: normal; overflow-wrap: anywhere; }
+.hv-nav-row.hv-nav-group:not(.mod-collapsible) { cursor: default; color: var(--text-muted); }
+.hv-nav-row.hv-nav-group:not(.mod-collapsible):hover { background: none; }
+.hv-nav-row.is-unresolved .tree-item-inner { color: var(--text-faint); text-decoration: underline dotted var(--color-orange); text-underline-offset: 3px; }
+.hv-nav-row.is-unresolved { cursor: default; }
+.hv-nav-flair { padding-inline-start: var(--size-2-3); }
+.hv-nav-missing, .hv-nav-external { display: flex; --icon-size: var(--icon-xs); }
+.hv-nav-missing { color: var(--color-orange); }
+.hv-nav-external { color: var(--text-faint); }
+.hv-nav-hit { background: rgba(var(--color-yellow-rgb), 0.35); border-radius: 2px; color: inherit; }
+.hv-nav-nohit, .hv-nav-empty, .hv-nav-notice { color: var(--text-muted); font-size: var(--font-ui-small); padding: var(--size-4-2) var(--size-4-3); }
+.hv-nav-empty p, .hv-nav-notice p { margin: 0 0 var(--size-4-2); }
+.is-mobile .hv-nav-tool { padding: var(--size-2-3); }

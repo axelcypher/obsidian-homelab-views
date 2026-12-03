@@ -18,6 +18,12 @@ export interface HomelabViewsSettings {
 	autoCard: boolean;
 	cardPosition: CardPosition;
 	displayTz: string;
+	/** Doku-Navigation in the side panel (every _nav.md is a set). */
+	docNav: boolean;
+	/** The navigation switches to the set of the open note. */
+	docNavFollow: boolean;
+	/** The panel was put into the left sidebar once (not again after the user closed it). */
+	docNavPlaced: boolean;
 }
 
 export const DEFAULT_SETTINGS: HomelabViewsSettings = {
@@ -25,6 +31,9 @@ export const DEFAULT_SETTINGS: HomelabViewsSettings = {
 	autoCard: true,
 	cardPosition: "side",
 	displayTz: "Europe/Berlin",
+	docNav: true,
+	docNavFollow: true,
+	docNavPlaced: false,
 };
 
 export class HomelabViewsSettingTab extends PluginSettingTab {
@@ -103,5 +112,29 @@ export class HomelabViewsSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 				}),
 		);
+
+		new Setting(containerEl).setName("Doku-Navigation").setHeading();
+
+		new Setting(containerEl)
+			.setName("Doku-Navigation zeigen")
+			.setDesc(
+				"Seitenleiste mit dem Baum aus jeder _nav.md im Vault (je Datei ein Set). Bringt auch Work Cards die Navigation mit, zeigt sie nur Homelab Views; wer sie dort sehen will, schaltet sie hier aus.",
+			)
+			.addToggle((t) =>
+				t.setValue(s.docNav).onChange(async (v) => {
+					s.docNav = v;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Set folgt der Notiz")
+			.setDesc("Öffnest du eine Notiz, die im gewählten Set nicht vorkommt, wechselt die Navigation zum Set ihres Ordners (nächste _nav.md darüber).")
+			.addToggle((t) =>
+				t.setValue(s.docNavFollow).onChange(async (v) => {
+					s.docNavFollow = v;
+					await this.plugin.saveSettings();
+				}),
+			);
 	}
 }
