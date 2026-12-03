@@ -653,8 +653,9 @@ jobs for one week. Folders `_privat`/`_private` are skipped.
 
 Installed and updated by the [Revamp Manager](https://github.com/axelcypher/obsidian-revamp-manager)
 once the repo carries the topic `axlc-obsidian-revamp` and has a release. Releases happen on their own:
-when a push to `main` carries a new version in `manifest.json`, the workflow `auto-release.yml` tags it
-and starts `release.yml`, which builds and publishes `main.js`, `manifest.json` and `styles.css`.
+when a push to `main` carries a new version in `manifest.json`, `.github/workflows/ci.yml` (the shared
+Obsidian workflow from [ci-workflows](https://github.com/axelcypher/ci-workflows) with `release-on-main`)
+tags it and publishes `main.js`, `manifest.json` and `styles.css`. Pushes to `dev` publish a `dev` pre-release.
 
 ## Notes
 
