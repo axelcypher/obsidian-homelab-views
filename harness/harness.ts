@@ -2,7 +2,8 @@
  * Visual test harness: renders the plugin's views with the fixture notes in a
  * page that imitates Obsidian's reading view. Parameters:
  *   ?view=card-vm|card-app|card-pbs|card-firewall|card-switch|card-error|card-energy|card-ha|card-ha-scripts|card-ha-registry|
- *         backups|schedule|network|energy|ha|ha-matrix|ha-deviations|tree|tree-error|flow|firewall (&file=<fixture>)
+ *         backups|schedule|network|energy|ha|ha-matrix|ha-deviations|tree|tree-error|flow|firewall (&file=<fixture>)|
+ *         tables|table-<kind> (toc, facts, fields, tools, parts, versions, steps, compare, decisions, problems, commands)
  *   &theme=light|dark   &now=2026-11-26T15:00:00+01:00
  */
 import { buildIndex, NoteRecord, noteRef } from "../src/core";
@@ -24,14 +25,39 @@ import { optionNotice } from "../src/render/common";
 import yaml from "js-yaml";
 import { FwBlockRecord, collectFirewall, findFirewallBlocks, firewallOptions, hasFirewallRules, parseFirewall, splitFirewallSource } from "../src/model/firewall";
 import { renderFirewallBlock, renderFirewallView } from "../src/render/firewall";
+import { parseTable, tableKind, tableOptions } from "../src/model/tables";
+import { renderTable } from "../src/render/tables";
 
 declare const __RECORDS__: NoteRecord[];
 declare const __TREES__: { path: string; source: string }[];
 declare const __FLOWS__: { path: string; source: string }[];
 declare const __TEXTS__: { path: string; text: string }[];
+declare const __TABLES__: { path: string; lang: string; source: string; heading?: string }[];
 
 // Simplified Lucide icons (24×24, stroke), as Obsidian's setIcon would render them.
 const ICONS: Record<string, string> = {
+	list: '<path d="M3 12h.01" /><path d="M3 18h.01" /><path d="M3 6h.01" /><path d="M8 12h13" /><path d="M8 18h13" /><path d="M8 6h13" />',
+	info: '<circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" />',
+	"list-tree": '<path d="M21 12h-8" /><path d="M21 6H8" /><path d="M21 18h-8" /><path d="M3 6v4c0 1.1.9 2 2 2h3" /><path d="M3 10v6c0 1.1.9 2 2 2h3" />',
+	wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />',
+	component: '<path d="M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z" /><path d="M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z" /><path d="M8.916 17.912a1 1 0 0 0 0 1.415l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.415l-2.377-2.376a1 1 0 0 0-1.414 0z" /><path d="M8.916 4.674a1 1 0 0 0 0 1.414l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z" />',
+	package: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" /><path d="m7.5 4.27 9 5.15" />',
+	"list-ordered": '<path d="M10 12h11" /><path d="M10 18h11" /><path d="M10 6h11" /><path d="M4 10h2" /><path d="M4 6h1v4" /><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />',
+	"columns-3": '<rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /><path d="M15 3v18" />',
+	"circle-help": '<circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" />',
+	"circle-check": '<circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" />',
+	"file-text": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" />',
+	dot: '<circle cx="12.1" cy="12.1" r="1" />',
+	container: '<path d="M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z" /><path d="M10 21.9V14L2.1 9.1" /><path d="m10 14 11.9-6.9" /><path d="M14 19.8v-8.1" /><path d="M18 17.5V9.4" />',
+	target: '<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" />',
+	"git-branch": '<line x1="6" x2="6" y1="3" y2="15" /><circle cx="18" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M18 9a9 9 0 0 1-9 9" />',
+	code: '<polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />',
+	scale: '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" /><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" /><path d="M7 21h10" /><path d="M12 3v18" /><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />',
+	tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" /><circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />',
+	activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />',
+	"key-round": '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />',
+	archive: '<rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" />',
+	settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" />',
 	cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
 	puzzle: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.47 2.5 2.5 0 1 1 3.01 3.01 1 1 0 0 0-.47 1.68l1.68 1.68a2.41 2.41 0 0 1 0 3.42l-1.68 1.68a1 1 0 0 1-1.68-.47 2.5 2.5 0 1 0-3.01 3.01 1 1 0 0 1 .47 1.68l-1.68 1.68a2.41 2.41 0 0 1-3.42 0L8.61 19.6a1 1 0 0 0-1.68.47 2.5 2.5 0 1 1-3.01-3.01 1 1 0 0 0 .47-1.68L2.7 13.7a2.41 2.41 0 0 1 0-3.42L4.39 8.6a1 1 0 0 1 1.68.47 2.5 2.5 0 1 0 3.01-3.01 1 1 0 0 1-.47-1.68L10.3 2.7a2.41 2.41 0 0 1 3.42 0z"/>',
 	radio: '<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>',
@@ -294,6 +320,24 @@ else if (view === "firewall" || view === "firewall-app") {
 			renderFirewallBlock(c, parsed.rules, parsed.issues, index, env, opts, {});
 		}
 	}
+} else if (view === "tables" || view.startsWith("table-")) {
+	const only = view === "tables" ? undefined : `homelab-${view.slice("table-".length)}`;
+	const file = params.get("file") ?? "Beispiel-Tabellen.md";
+	header(file.replace(/\.md$/, ""), [["tags", "beispiel"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "p", { text: "Tabellenkarten: je Zeile ein Eintrag, Zellen mit | getrennt; ersetzen wiederkehrende Tabellen der Doku." });
+	for (const t of __TABLES__.filter((t) => t.path === file && (!only || t.lang === only))) {
+		const kind = tableKind(t.lang)!;
+		if (t.heading) el(md, "h2", { text: t.heading });
+		const c = el(md, "div", `block-language-${t.lang}`);
+		const { header: head, body, bodyLine } = splitTreeSource(t.source);
+		const { opts, problems } = tableOptions(kind, head ? yaml.load(head) : null);
+		optionNotice(c, problems, env);
+		const state: Record<string, unknown> = {};
+		if (params.get("access")) state.access = params.get("access");
+		renderTable(c, parseTable(kind, body, opts, bodyLine), opts, env, state, { self: noteRef(file), data: (p) => index.byNote.get(p) });
+	}
+	if (params.get("open")) page.querySelectorAll<HTMLDetailsElement>("details.hv-tb-tool").forEach((d, i) => (d.open = i < Number(params.get("open"))));
 } else if (view === "energy")
 	block("Energiegeräte", "homelab-energy", (c) => renderEnergy(c, index.energy, index, env, energyOptions(null).opts, {}));
 
