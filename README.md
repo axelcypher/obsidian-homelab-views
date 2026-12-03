@@ -528,6 +528,62 @@ matching icon and badge. Problems (too many or too few cells, unknown options, a
 is not read/write/destructive) show below the card; `scripts/validate-vault.mjs` checks every
 table card and, for `homelab-toc`, that each linked note exists.
 
+## Doku-Navigation
+
+A side panel like the navigation of an online documentation, instead of the file explorer. Every
+note named `_nav.md` in the vault is one **set**; the set switcher at the top picks one. The folder
+that holds a `_nav.md` is the set's folder, so the navigation lives next to its docs and moves with
+them (`homelab-docs/_nav.md` for the homelab docs). Folders `_privat`/`_private` are never read.
+
+```markdown
+---
+title: Homelab-Doku      # name in the switcher; else the first H1, else the folder name
+icon: server             # Lucide icon (optional)
+order: 1                 # position in the switcher (lower first, without order last)
+---
+# Homelab-Doku
+
+Paragraphs are notes for whoever edits the file; the panel ignores them.
+
+- [[Homelab-Doku|Startseite]]
+
+## Betrieb
+- [[Apps-Übersicht|Apps]]
+  - Secrets und Anmeldung
+    - [[homelab-docs/docs/apps/vault|HashiCorp Vault]]
+    - [[authentik]] – Anmeldung für alle Apps
+- [GitHub](https://github.com/axelcypher)
+```
+
+- **Headings** (from `##`) are sections; the first `#` heading names the file and is no section.
+  A line `---` starts a section without a title.
+- **List items** make the tree by indentation. An item with a wikilink (or Markdown link) opens that
+  note; text after the link separated by ` – `, ` - ` or `: ` becomes the tooltip. Items without a link
+  are groups. `[[Note#Heading]]` opens the heading, `[text](https://…)` opens the browser.
+- Links resolve like any link from the `_nav.md` (relative to its folder); write ambiguous basenames
+  with their path. Links without a note are marked (orange, “Links ohne Notiz” with the line number,
+  click opens the `_nav.md`). Code blocks and `%% … %%` comments are skipped. `title`, `icon`, `order`
+  may also be written `titel`, `symbol`, `reihenfolge`; other frontmatter keys (except tags, aliases,
+  cssclasses) are reported.
+- Click opens a note (Ctrl/Cmd or middle click: new tab), hover shows the preview, right click the
+  file menu. The open note is highlighted and its branch opened; with “Set folgt der Notiz” the
+  panel switches to the set whose folder holds the note when the current set does not list it.
+  Buttons: show the current note, open/close all, edit the `_nav.md`. The filter shows matching items
+  with their branches; Enter opens the first hit.
+- The tree uses Obsidian's file-explorer classes, so it looks like the file explorer in every theme.
+  Open branches and the chosen set are kept in the workspace layout.
+
+The panel opens once in the left sidebar on the first start (ribbon icon and command “Doku-Navigation
+öffnen” bring it back). `scripts/validate-vault.mjs` checks every `_nav.md`: lines it cannot read and
+links that resolve to no note or to more than one.
+
+**Shared with Work Cards.** The module `src/nav/` is the same in
+[obsidian-work-cards](https://github.com/axelcypher/obsidian-work-cards); change it in one repo and
+copy it to the other. Each plugin has its own view type, commands, CSS prefix (`hv-nav-`, `wc-nav-`)
+and setting. With both active, only Homelab Views shows the navigation; Work Cards hides its ribbon
+icon and commands and shows a hint in its panel. To use the panel of Work Cards instead, switch the
+navigation off here. The plugins agree through `docNavActive()` on the plugin and the workspace event
+`axlc-doc-nav:changed` (`src/nav/view.ts`).
 ## Settings
 
 | Setting | Default | |
@@ -536,8 +592,10 @@ table card and, for `homelab-toc`, that each linked note exists.
 | Kartenansicht in der Notiz | on | Automatic card view in notes with homelab frontmatter |
 | Position der Karten | seitlich | *seitlich*: backups and tasks as compact rows beside the text (falls back to compact on top); *oben*: below the properties; *unten*: at the end of the note |
 | Zeitzone für die Anzeige | `Europe/Berlin` | IANA zone for next runs and the weekly schedule |
+| Doku-Navigation zeigen | on | Side panel from every `_nav.md` (see Doku-Navigation) |
+| Set folgt der Notiz | on | Switch to the set of the open note when the current set does not list it |
 
-Command: **Kartenansicht in Notizen ein- oder ausschalten**.
+Commands: **Kartenansicht in Notizen ein- oder ausschalten**, **Doku-Navigation öffnen**, **Aktuelle Notiz in der Doku-Navigation zeigen**.
 
 All views update live when frontmatter changes (`metadataCache` `changed`/`resolved`), and once a
 minute for the next-run times.
@@ -563,16 +621,19 @@ npm run shots     # visual harness: renders all views with the fixtures, light a
 (`homelab-docs/_beispiele/frontmatter-rendering/`), among them one with deliberate schema errors. The harness page (`harness/out/index.html`) imitates Obsidian's
 default theme variables, so the styles can be checked outside Obsidian. `&phone=1` imitates Obsidian on
 a phone (body classes `is-mobile is-phone`, larger UI fonts, compact note cards); the phone shots use it.
+`?view=nav` shows the Doku-Navigation with the sets in `harness/nav/`. With `HV_APP_CSS=<Obsidian's app.css>`
+at build time and `&app=1`, the page uses Obsidian's own styles instead of the approximation (app.css is
+not part of the repo; it is inside `obsidian-<version>.asar`).
 
 Source layout: `src/model` (parsers and validators), `src/schedule` (time zones, next run,
 occurrences, overlaps), `src/render` (DOM renderers, no Obsidian dependency), `src/main.ts`,
-`src/store.ts`, `src/firewall-store.ts`, `src/inject.ts`, `src/settings.ts` (Obsidian glue), `styles.css` (Obsidian CSS
+`src/store.ts`, `src/firewall-store.ts`, `src/inject.ts`, `src/settings.ts` (Obsidian glue), `src/nav` (Doku-Navigation, shared with Work Cards), `styles.css` (Obsidian CSS
 variables only).
 
 ### Checking the vault
 
 `scripts/validate-vault.mjs` runs every frontmatter block of the vault (network-flow, backup, tasks,
-app, energy, ha, ha-registry) and every `homelab-tree`, `homelab-flow` and `homelab-firewall` code block through the
+app, energy, ha, ha-registry) and every `homelab-tree`, `homelab-flow` and `homelab-firewall` code block and every `_nav.md` through the
 plugin's core and prints all issues (for `ha` it reads the headings of the note as well). It needs `npm ci && npm test` in the plugin
 checkout first (that builds `build/test/core.mjs`):
 

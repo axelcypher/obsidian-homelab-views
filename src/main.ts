@@ -22,6 +22,7 @@ import { flowOptions, parseFlow } from "./model/flow";
 import { FirewallStore } from "./firewall-store";
 import { firewallOptions, hasFirewallRules, parseFirewall, splitFirewallSource } from "./model/firewall";
 import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
+import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
 
@@ -72,9 +73,29 @@ export default class HomelabViewsPlugin extends Plugin {
 	private injector!: CardInjector;
 	private scheduleCards = debounce(() => this.injector.refreshAll(), 80, true);
 	private resolvedOnce = false;
+	docNav!: DocNav;
 
 	async onload() {
 		await this.loadSettings();
+		this.docNav = new DocNav(this, {
+			viewType: "axlc-homelab-views-doc-nav",
+			prefix: "hv",
+			hoverSource: HOVER_SOURCE,
+			enabled: () => this.settings.docNav,
+			follow: () => this.settings.docNavFollow,
+			isPrivate: isPrivatePath,
+			placed: () => this.settings.docNavPlaced,
+			markPlaced: async () => {
+				this.settings.docNavPlaced = true;
+				await this.saveData(this.settings);
+			},
+			openSettings: () => {
+				const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+				setting?.open();
+				setting?.openTabById(this.manifest.id);
+			},
+		});
+		this.docNav.load();
 		this.store = new HomelabStore(this.app, () => this.settings.rootFolder);
 		this.firewall = new FirewallStore(this.app, () => this.settings.rootFolder);
 		this.injector = new CardInjector(this);
@@ -147,6 +168,12 @@ export default class HomelabViewsPlugin extends Plugin {
 
 	onunload() {
 		this.injector.removeAll();
+		this.docNav.unload();
+	}
+
+	/** Doku-Navigation: true when this plugin shows it (read by other plugins with the module, see src/nav/view.ts). */
+	docNavActive(): boolean {
+		return this.docNav?.active() ?? false;
 	}
 
 	async loadSettings() {
@@ -159,6 +186,7 @@ export default class HomelabViewsPlugin extends Plugin {
 		this.store.invalidate();
 		this.firewall.reset();
 		this.injector.refreshAll();
+		this.docNav.settingsChanged();
 	}
 
 	renderTreeBlock(source: string, container: HTMLElement, sourcePath: string, state: ViewState): void {

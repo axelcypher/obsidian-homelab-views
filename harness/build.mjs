@@ -56,18 +56,28 @@ for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith(".md")).sort()
 	if (text.includes("```homelab-firewall")) texts.push({ path: f, text });
 }
 
+// Doku-Navigation: every _nav.md under harness/nav/ is one set.
+const navs = [];
+const navDir = path.join(here, "nav");
+for (const d of fs.readdirSync(navDir).sort()) {
+	const f = path.join(navDir, d, "_nav.md");
+	if (fs.existsSync(f)) navs.push({ path: `${d}/_nav.md`, text: fs.readFileSync(f, "utf8") });
+}
+
 await esbuild.build({
 	entryPoints: [path.join(here, "harness.ts")],
 	bundle: true,
 	format: "iife",
 	target: "es2020",
 	outfile: path.join(out, "harness.js"),
-	define: { __RECORDS__: JSON.stringify(records), __TREES__: JSON.stringify(trees), __FLOWS__: JSON.stringify(flows), __TEXTS__: JSON.stringify(texts), __TABLES__: JSON.stringify(tables) },
+	define: { __RECORDS__: JSON.stringify(records), __TREES__: JSON.stringify(trees), __FLOWS__: JSON.stringify(flows), __TEXTS__: JSON.stringify(texts), __NAVS__: JSON.stringify(navs), __TABLES__: JSON.stringify(tables) },
 	logLevel: "warning",
 });
 
 fs.copyFileSync(path.join(root, "styles.css"), path.join(out, "styles.css"));
 fs.copyFileSync(path.join(here, "obsidian.css"), path.join(out, "obsidian.css"));
+// HV_APP_CSS=<Obsidian app.css>: pages with ?app=1 use Obsidian's own styles (not part of the repo).
+if (process.env.HV_APP_CSS) fs.copyFileSync(process.env.HV_APP_CSS, path.join(out, "obsidian-app.css"));
 fs.writeFileSync(
 	path.join(out, "index.html"),
 	`<!doctype html>
