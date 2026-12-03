@@ -113,7 +113,10 @@ export class DocNav {
 			this.ready = true;
 			this.announce();
 			this.update();
+			await this.revive();
 			await this.placeOnce();
+			// Obsidian rebuilds open panels asynchronously after a plugin update; check once more.
+			window.setTimeout(() => void this.revive(), 1000);
 		});
 	}
 
@@ -186,6 +189,18 @@ export class DocNav {
 			await leaf.setViewState({ type: this.cfg.viewType, active: true });
 		}
 		await workspace.revealLeaf(leaf);
+	}
+
+	/**
+	 * Brings back panels that Obsidian left as "plugin no longer active" placeholders, which can
+	 * happen when the plugin is reloaded (update, switched off and on) while the panel is open.
+	 */
+	private async revive(): Promise<void> {
+		if (this.unloading) return;
+		for (const leaf of this.plugin.app.workspace.getLeavesOfType(this.cfg.viewType)) {
+			if (leaf.view instanceof DocNavView) continue;
+			await leaf.setViewState({ type: this.cfg.viewType, state: leaf.getViewState().state });
+		}
 	}
 
 	/** On the first start with the navigation, put the panel into the left sidebar once. */
