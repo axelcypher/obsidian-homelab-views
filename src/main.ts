@@ -23,6 +23,8 @@ import { FirewallStore } from "./firewall-store";
 import { firewallOptions, hasFirewallRules, parseFirewall, splitFirewallSource } from "./model/firewall";
 import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 import { DocNav } from "./nav/view";
+import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
+import { renderTable } from "./render/tables";
 
 const HOVER_SOURCE = "axlc-homelab-views";
 
@@ -31,9 +33,37 @@ const ICON_FALLBACK: Record<string, string> = {
 	check: "check-check",
 	"app-window": "app-window-mac",
 	home: "house",
+	// Newer names first, older Lucide versions know the old ones.
+	"circle-help": "help-circle",
+	"circle-check": "check-circle",
+	"columns-3": "columns",
 };
 
-export const BLOCKS = ["homelab-backups", "homelab-schedule", "homelab-tasks", "homelab-network", "homelab-card", "homelab-apps", "homelab-energy", "homelab-ha", "homelab-tree", "homelab-flow", "homelab-firewall"] as const;
+export const BLOCKS = [
+	"homelab-backups",
+	"homelab-schedule",
+	"homelab-tasks",
+	"homelab-network",
+	"homelab-card",
+	"homelab-apps",
+	"homelab-energy",
+	"homelab-ha",
+	"homelab-tree",
+	"homelab-flow",
+	"homelab-firewall",
+	// Table cards (model/tables.ts)
+	"homelab-toc",
+	"homelab-facts",
+	"homelab-fields",
+	"homelab-tools",
+	"homelab-parts",
+	"homelab-versions",
+	"homelab-steps",
+	"homelab-compare",
+	"homelab-decisions",
+	"homelab-problems",
+	"homelab-commands",
+] as const;
 type BlockKind = (typeof BLOCKS)[number];
 
 export default class HomelabViewsPlugin extends Plugin {
@@ -208,6 +238,8 @@ export default class HomelabViewsPlugin extends Plugin {
 		if (kind === "homelab-tree") return this.renderTreeBlock(source, container, sourcePath, state);
 		if (kind === "homelab-flow") return flowBlock(this, source, container, sourcePath, state);
 		if (kind === "homelab-firewall") return firewallBlock(this, source, container, sourcePath, state);
+		const table = tableKind(kind);
+		if (table) return tableBlock(this, table, source, container, sourcePath, state);
 		let raw: unknown = null;
 		try {
 			raw = source.trim() ? parseYaml(source) : null;
@@ -329,6 +361,26 @@ function flowBlock(plugin: HomelabViewsPlugin, source: string, container: HTMLEl
 	void renderFlow(container, parseFlow(body, opts, bodyLine), opts, env, state);
 }
 
+/** Table cards (`homelab-toc`, `homelab-facts` …): YAML options above `---`, one entry per line below. */
+function tableBlock(plugin: HomelabViewsPlugin, kind: TableKind, source: string, container: HTMLElement, sourcePath: string, state: ViewState): void {
+	const { header, body, bodyLine } = splitTreeSource(source);
+	let raw: unknown = null;
+	try {
+		raw = header && header.trim() ? parseYaml(header) : null;
+	} catch (e) {
+		el(container, "div", { cls: "hv-root hv-notice is-error", text: `Die Optionen über --- sind kein gültiges YAML: ${(e as Error).message}` });
+		return;
+	}
+	const env = plugin.env(sourcePath);
+	const { opts, problems } = tableOptions(kind, raw);
+	optionNotice(container, problems, env);
+	const store = plugin.store;
+	renderTable(container, parseTable(kind, body, opts, bodyLine), opts, env, state, {
+		self: noteRef(sourcePath),
+		data: kind === "toc" ? (path) => (isPrivatePath(path) ? undefined : store.index(store.baseFolder(undefined)).byNote.get(path)) : undefined,
+	});
+}
+
 /**
  * `homelab-firewall`: with rule lines the rules of this place, without them all rules of the
  * folder (`path`) or those naming an alias (`touches`).
@@ -375,6 +427,11 @@ class HomelabBlock extends MarkdownRenderChild {
 		this.watchHeight();
 		// A tree depends only on its own source; no refresh (keeps focus and scroll while reading).
 		if (this.kind === "homelab-tree" || this.kind === "homelab-flow") return;
+		// Table cards too; the table of contents shows frontmatter of the linked notes.
+		if (tableKind(this.kind)) {
+			if (this.kind === "homelab-toc") this.registerEvent(this.plugin.store.on("changed", () => this.render()));
+			return;
+		}
 		this.registerEvent(this.plugin.store.on("changed", () => this.render()));
 		// Rules come from other notes; a block with own rule lines needs only the frontmatter (addresses)
 		if (this.kind === "homelab-firewall") {

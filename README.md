@@ -5,7 +5,7 @@
 
 Renders the frontmatter of my homelab docs as readable cards, tables and a weekly
 schedule – without Dataview or Bases – and draws tree and structure views (`homelab-tree`),
-flow diagrams (`homelab-flow`) and firewall rule tables (`homelab-firewall`, see below). It reads these frontmatter keys:
+flow diagrams (`homelab-flow`), firewall rule tables (`homelab-firewall`) and eleven table cards that replace recurring Markdown tables (`homelab-toc`, `homelab-facts` …, see below). It reads these frontmatter keys:
 
 - **`backup`** – backup blocks, schema 1 (vault note
   `homelab-docs/projects/backup-ui/Frontmatter für Backups.md`)
@@ -458,6 +458,76 @@ compact: true   # backups and tasks as compact rows; default: only on phones
 ```
 ````
 
+### Table cards
+
+Eleven code blocks replace the kinds of Markdown tables that recur in the homelab docs. They show
+the same content as the table, as cards that also read well on a phone, and read no frontmatter
+(except `homelab-toc`, see below).
+
+| Block | Replaces | Default columns |
+| --- | --- | --- |
+| `homelab-toc` | table of contents: link and what the note is for | Notiz, Beschreibung |
+| `homelab-facts` | key facts of one thing (Eigenschaft \| Wert) | Eigenschaft, Wert |
+| `homelab-fields` | schema fields, block options, settings | Feld, Pflicht, Inhalt |
+| `homelab-tools` | MCP tool lists with their parameters | Tool, Zugriff, Beschreibung |
+| `homelab-parts` | parts of a system, hardware (Teil \| Wo \| …) | Teil, Wo, Beschreibung |
+| `homelab-versions` | components with version, update and who manages them | Komponente, Version, Verwaltet von, Hinweis |
+| `homelab-steps` | steps of a plan or guide, with status | Schritt, Inhalt |
+| `homelab-compare` | two or more options side by side | set with `columns` |
+| `homelab-decisions` | open questions with recommendation and decision | Frage, Empfehlung, Entscheidung |
+| `homelab-problems` | symptom, cause and fix; also risks | Problem, Ursache, Abhilfe |
+| `homelab-commands` | commands with a copy button | Befehl, Wirkung |
+
+Shared syntax: optional YAML options above `---`, below one entry per line with the cells separated
+by `|` (a table row without the outer pipes). A `|` inside `code`, inside `[[note|alias]]` or
+written as `\|` does not split. Cells take `code`, `[[links]]` (also `[[note#heading]]`),
+`[text](https://…)`, `**bold**`, `*italic*` and `<br>`. Trailing `!badge` or `!"two words"`
+tokens become badges; known words get a colour (erledigt, offen, läuft, wartet, geplant, kritisch …).
+Indented lines are sub-entries (`toc`, `fields`, `parts`, `steps`) or the parameters of a tool
+(`Parameter | Typ | Pflicht | Beschreibung`). Lines starting with `//` are comments; a separator
+row copied from a table is ignored.
+
+Options of every block: `title` (head line; without it most cards have none) and `columns` (names
+of the cells). The first cell is the title, the last the description, cells in between show as
+labelled values. Some column names get their own look: Pflicht/Required (badge), Typ/Type,
+Standard/Default, Version/Läuft, Neu/Neueste (update type patch/minor/major is computed),
+Verwaltet von, Status/Stufe, Hinweis (long text folds), Ursache, Abhilfe/Gegenmittel,
+Empfehlung, Entscheidung (open or decided, “Tobias 01.12.: …” shows who and when), Befehl, Wo.
+More options: `layout: kacheln|liste` (`toc`, `facts`, `parts`), `auto: false` (`toc`),
+`prefix` and `open` (`tools`), `start` (`steps`), `chosen` (`compare`).
+
+````markdown
+```homelab-toc
+title: VMs
+---
+[[vm-docker-01]] | Docker-Host mit Komodo Core ([[Docker-Übersicht]])
+[[k3s-magi-01]], [[k3s-magi-02]], [[k3s-magi-03]] | Control Planes mit etcd in [[k3s-evangelion]]
+[[Setup a new VM]] | eine neue Linux-VM anlegen !Anleitung
+```
+
+```homelab-tools
+prefix: fritzbox_
+---
+fritzbox_list_hosts | read | Listet alle Geräte im Netz.
+fritzbox_rename_host | write | Benennt ein Gerät um.
+  mac | string | ja | MAC-Adresse des Geräts
+  name | string | ja | neuer Name
+```
+
+```homelab-compare
+columns: [Merkmal, VictoriaLogs + Vector, Loki + Alloy]
+chosen: VictoriaLogs + Vector
+---
+Abfrage | LogsQL, volle Textsuche | LogQL, nur über Labels schnell
+```
+````
+
+`homelab-toc` looks up the first link of each entry: an app shows its platform (and status unless
+running), a machine its type and Proxmox host, a cluster, energy device or Home Assistant note a
+matching icon and badge. Problems (too many or too few cells, unknown options, a tool access that
+is not read/write/destructive) show below the card; `scripts/validate-vault.mjs` checks every
+table card and, for `homelab-toc`, that each linked note exists.
+
 ## Doku-Navigation
 
 A side panel like the navigation of an online documentation, instead of the file explorer. Every
@@ -514,7 +584,6 @@ and setting. With both active, only Homelab Views shows the navigation; Work Car
 icon and commands and shows a hint in its panel. To use the panel of Work Cards instead, switch the
 navigation off here. The plugins agree through `docNavActive()` on the plugin and the workspace event
 `axlc-doc-nav:changed` (`src/nav/view.ts`).
-
 ## Settings
 
 | Setting | Default | |
