@@ -11,6 +11,22 @@ import { ParsedApp, parseApps } from "./app";
 import { ParsedEnergy, needsAddress, parseEnergy } from "./energy";
 import { DOCUMENTED_DOMAINS, ParsedHa, automationNameProblems, domainOf, hasHelperName, haState, helperNameProblems, parseHa, parseHaName, scopeOf } from "./ha";
 import { ParsedHaRegistry, categoryStatus, findArea, findLabel, isRoom, parseHaRegistry, roomOfCategory } from "./ha-registry";
+import {
+	ALARMREGELN_KEY,
+	AlarmRegel,
+	AlarmregelnBlock,
+	GRUNDSCHUTZ_FUER_PLATTFORM,
+	GatusGruppe,
+	MONITORING_KEY,
+	MonitoringBlock,
+	Parsed,
+	STOERUNG_KEY,
+	StoerungBlock,
+	linkName,
+	parseAlarmregeln,
+	parseMonitoring,
+	parseStoerung,
+} from "./monitoring";
 
 export interface NoteRecord {
 	path: string;
@@ -70,6 +86,29 @@ export interface HaRegistryEntry extends ParsedHaRegistry {
 	key: string;
 }
 
+export interface MonitoringEntry extends Parsed<MonitoringBlock> {
+	note: NoteRef;
+	key: string;
+	/** Baseline sets that apply: `grundschutz` of the block, else the default of the app's platform */
+	grundschutz: string[];
+	/** True when `grundschutz` came from the platform, not from the block */
+	grundschutzAuto: boolean;
+	/** Cases of the compendium that name this component, one of its rules or one of its checks */
+	faelle: StoerungEntry[];
+}
+
+export interface StoerungEntry extends Parsed<StoerungBlock> {
+	note: NoteRef;
+	key: string;
+	/** Resolved `komponenten` (notes with a `monitoring` block) */
+	komponenten: MonitoringEntry[];
+}
+
+export interface AlarmregelnEntry extends Parsed<AlarmregelnBlock> {
+	note: NoteRef;
+	key: string;
+}
+
 export interface NoteData {
 	backups: BackupEntry[];
 	network: NetworkEntry[];
@@ -78,6 +117,9 @@ export interface NoteData {
 	energy: EnergyEntry[];
 	ha: HaEntry[];
 	haRegistry?: HaRegistryEntry;
+	monitoring?: MonitoringEntry[];
+	stoerungen?: StoerungEntry[];
+	alarmregeln?: AlarmregelnEntry[];
 }
 
 export interface HomelabIndex {
@@ -100,6 +142,23 @@ export interface HomelabIndex {
 	/** Energy devices by name (only names that occur once) */
 	energyByName: Map<string, EnergyEntry>;
 	byNote: Map<string, NoteData>;
+	monitoring: MonitoringEntry[];
+	stoerungen: StoerungEntry[];
+	/** All `alarmregeln` blocks (more than one is an error) */
+	alarmregelnAll: AlarmregelnEntry[];
+	/** The catalog the other blocks are checked against (only when there is exactly one) */
+	alarmregeln?: AlarmregelnEntry;
+	regelByName: Map<string, AlarmRegel>;
+	/** Gatus check name → its group in the catalog */
+	gatusGruppe: Map<string, GatusGruppe>;
+	/** Gatus check name → the component that lists it */
+	komponenteByCheck: Map<string, MonitoringEntry>;
+	/** Rule name → components that list it themselves */
+	komponentenByRegel: Map<string, MonitoringEntry[]>;
+	/** Rule name → cases of the compendium */
+	faelleByRegel: Map<string, StoerungEntry[]>;
+	/** Gatus check name → cases of the compendium */
+	faelleByCheck: Map<string, StoerungEntry[]>;
 }
 
 export const BACKUP_KEY = "backup";
@@ -109,6 +168,7 @@ export const APP_KEY = "app";
 export const ENERGY_KEY = "energy";
 export const HA_KEY = "ha";
 export const HA_REGISTRY_KEY = "ha-registry";
+export { ALARMREGELN_KEY, MONITORING_KEY, STOERUNG_KEY };
 
 export function noteRef(path: string): NoteRef {
 	const file = path.split("/").pop() ?? path;
@@ -135,7 +195,10 @@ export function hasHomelabData(fm: Record<string, unknown> | null | undefined): 
 			fm[APP_KEY] !== undefined ||
 			fm[ENERGY_KEY] !== undefined ||
 			fm[HA_KEY] !== undefined ||
-			fm[HA_REGISTRY_KEY] !== undefined)
+			fm[HA_REGISTRY_KEY] !== undefined ||
+			fm[MONITORING_KEY] !== undefined ||
+			fm[STOERUNG_KEY] !== undefined ||
+			fm[ALARMREGELN_KEY] !== undefined)
 	);
 }
 
@@ -153,6 +216,15 @@ export function buildIndex(records: NoteRecord[]): HomelabIndex {
 		networkByName: new Map(),
 		energyByName: new Map(),
 		byNote: new Map(),
+		monitoring: [],
+		stoerungen: [],
+		alarmregelnAll: [],
+		regelByName: new Map(),
+		gatusGruppe: new Map(),
+		komponenteByCheck: new Map(),
+		komponentenByRegel: new Map(),
+		faelleByRegel: new Map(),
+		faelleByCheck: new Map(),
 	};
 
 	const sorted = [...records].filter((r) => !isPrivatePath(r.path)).sort((a, b) => a.path.localeCompare(b.path));
@@ -203,7 +275,32 @@ export function buildIndex(records: NoteRecord[]): HomelabIndex {
 		index.energy.push(...energy);
 		index.ha.push(...ha);
 		if (haRegistry) index.haRegistries.push(haRegistry);
-		index.byNote.set(note.path, { backups, network, tasks, apps, energy, ha, ...(haRegistry ? { haRegistry } : {}) });
+		const platform = apps.find((a) => a.block.platform)?.block.platform;
+		const monitoring: MonitoringEntry[] = parseMonitoring(fm[MONITORING_KEY]).map((p) => ({
+			...p,
+			note,
+			key: `${note.path}#m${p.index}`,
+			grundschutz: p.block.grundschutz ?? (platform && GRUNDSCHUTZ_FUER_PLATTFORM[platform] ? [GRUNDSCHUTZ_FUER_PLATTFORM[platform]] : []),
+			grundschutzAuto: p.block.grundschutz === undefined,
+			faelle: [],
+		}));
+		const stoerungen: StoerungEntry[] = parseStoerung(fm[STOERUNG_KEY]).map((p) => ({ ...p, note, key: `${note.path}#s${p.index}`, komponenten: [] }));
+		const alarmregeln: AlarmregelnEntry[] = parseAlarmregeln(fm[ALARMREGELN_KEY]).map((p) => ({ ...p, note, key: `${note.path}#ar${p.index}` }));
+		index.monitoring.push(...monitoring);
+		index.stoerungen.push(...stoerungen);
+		index.alarmregelnAll.push(...alarmregeln);
+		index.byNote.set(note.path, {
+			backups,
+			network,
+			tasks,
+			apps,
+			energy,
+			ha,
+			...(haRegistry ? { haRegistry } : {}),
+			...(monitoring.length ? { monitoring } : {}),
+			...(stoerungen.length ? { stoerungen } : {}),
+			...(alarmregeln.length ? { alarmregeln } : {}),
+		});
 		if (ha.length) headingsOf.set(note.path, rec.headings);
 	}
 
@@ -213,7 +310,129 @@ export function buildIndex(records: NoteRecord[]): HomelabIndex {
 	checkAppNames(index);
 	checkEnergy(index);
 	checkHa(index, headingsOf);
+	checkMonitoring(index);
 	return index;
+}
+
+function pushMap<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+	const list = map.get(key);
+	if (list) {
+		if (!list.includes(value)) list.push(value);
+	} else map.set(key, [value]);
+}
+
+/** Catalog, components and cases of the monitoring docs against each other. */
+function checkMonitoring(index: HomelabIndex): void {
+	if (index.alarmregelnAll.length > 1) {
+		for (const e of index.alarmregelnAll) {
+			const others = index.alarmregelnAll.filter((o) => o !== e).map(where).join(", ");
+			issue(e, "", `es darf nur einen alarmregeln-Block geben, auch in ${others}; keiner zählt`);
+		}
+	}
+	const reg = index.alarmregelnAll.length === 1 ? index.alarmregelnAll[0] : undefined;
+	index.alarmregeln = reg;
+	const stufen = new Set(reg?.block.stufen.map((s) => s.name) ?? []);
+	const schutz = new Map((reg?.block.grundschutz ?? []).map((g) => [g.name, g]));
+	if (reg) {
+		for (const r of reg.block.regeln) index.regelByName.set(r.name, r);
+		for (const g of reg.block.gatus) for (const ch of g.checks) if (!index.gatusGruppe.has(ch)) index.gatusGruppe.set(ch, g);
+	}
+
+	// Components: names against the catalog, each Gatus check at most once
+	const byName = new Map<string, MonitoringEntry[]>();
+	const checkOwners = new Map<string, MonitoringEntry[]>();
+	for (const m of index.monitoring) {
+		byName.set(m.note.name.toLowerCase(), [...(byName.get(m.note.name.toLowerCase()) ?? []), m]);
+		const b = m.block;
+		if (reg) {
+			b.grundschutz?.forEach((g, i) => {
+				if (!schutz.has(g)) issue(m, `grundschutz[${i}]`, `unbekannter Grundschutz ${g} (bekannt: ${[...schutz.keys()].join(", ") || "keiner"})`);
+			});
+			b.regeln?.forEach((r, i) => {
+				if (!index.regelByName.has(r)) issue(m, `regeln[${i}]`, `Regel ${r} steht nicht in den Alarmregeln`);
+			});
+			b.gatus?.forEach((ch, i) => {
+				if (!index.gatusGruppe.has(ch)) issue(m, `gatus[${i}]`, `Gatus-Check „${ch}“ steht nicht in den Alarmregeln`);
+			});
+		}
+		for (const ch of b.gatus ?? []) pushMap(checkOwners, ch, m);
+		for (const r of b.regeln ?? []) pushMap(index.komponentenByRegel, r, m);
+	}
+	for (const [ch, owners] of checkOwners) {
+		if (owners.length === 1) {
+			index.komponenteByCheck.set(ch, owners[0]);
+			continue;
+		}
+		for (const m of owners) {
+			const i = m.block.gatus?.indexOf(ch) ?? 0;
+			const others = owners.filter((o) => o !== m).map(where).join(", ");
+			issue(m, `gatus[${i}]`, `Gatus-Check „${ch}“ steht auch bei ${others}; ein Check gehört genau einer Komponente`);
+		}
+	}
+
+	// Cases: alerts, checks, urgency and components
+	for (const s of index.stoerungen) {
+		const b = s.block;
+		if (reg) {
+			if (b.dringlichkeit && !stufen.has(b.dringlichkeit)) issue(s, "dringlichkeit", `${b.dringlichkeit} ist keine der Stufen (${[...stufen].join(", ")})`);
+			b.alarme?.forEach((a, i) => {
+				if (!index.regelByName.has(a)) issue(s, `alarme[${i}]`, `Regel ${a} steht nicht in den Alarmregeln`);
+			});
+			b.gatus?.forEach((ch, i) => {
+				if (!index.gatusGruppe.has(ch)) issue(s, `gatus[${i}]`, `Gatus-Check „${ch}“ steht nicht in den Alarmregeln`);
+			});
+		}
+		b.komponenten?.forEach((k, i) => {
+			const target = linkName(k);
+			const name = target.split("/").pop()?.replace(/\.md$/i, "").toLowerCase() ?? "";
+			let hits = byName.get(name) ?? [];
+			if (target.includes("/")) hits = hits.filter((h) => h.note.path.replace(/\.md$/i, "").toLowerCase().endsWith(target.replace(/\.md$/i, "").toLowerCase()));
+			if (hits.length === 1) {
+				if (!s.komponenten.includes(hits[0])) s.komponenten.push(hits[0]);
+			} else if (hits.length > 1) issue(s, `komponenten[${i}]`, `„${k}“ ist mehrdeutig, mit Pfad schreiben: ${hits.map((h) => h.note.path).join(", ")}`);
+			else issue(s, `komponenten[${i}]`, `„${k}“: keine Notiz mit monitoring-Block`);
+		});
+		for (const a of b.alarme ?? []) pushMap(index.faelleByRegel, a, s);
+		for (const ch of b.gatus ?? []) pushMap(index.faelleByCheck, ch, s);
+	}
+
+	// Cases per component: named directly, or by one of its own rules or checks
+	for (const m of index.monitoring) {
+		const add = (s: StoerungEntry) => {
+			if (!m.faelle.includes(s)) m.faelle.push(s);
+		};
+		for (const s of index.stoerungen) if (s.komponenten.includes(m)) add(s);
+		for (const r of m.block.regeln ?? []) for (const s of index.faelleByRegel.get(r) ?? []) add(s);
+		for (const ch of m.block.gatus ?? []) for (const s of index.faelleByCheck.get(ch) ?? []) add(s);
+	}
+
+	// Completeness of the catalog: every rule watched somewhere and with a case, every check at a component
+	if (!reg) return;
+	const inSchutz = new Set(reg.block.grundschutz.flatMap((g) => g.regeln));
+	reg.block.regeln.forEach((r, i) => {
+		if (!index.komponentenByRegel.has(r.name) && !inSchutz.has(r.name)) issue(reg, `regeln[${i}]`, `Regel ${r.name} gehört zu keiner Komponente und keinem Grundschutz`);
+		if (r.quelle !== "watchdog" && !index.faelleByRegel.has(r.name)) issue(reg, `regeln[${i}]`, `Regel ${r.name} hat keinen Fall im Störungs-Kompendium (stoerung.alarme)`);
+	});
+	reg.block.gatus.forEach((g, gi) => {
+		g.checks.forEach((ch, i) => {
+			if (!checkOwners.has(ch)) issue(reg, `gatus[${gi}].checks[${i}]`, `Gatus-Check „${ch}“ gehört zu keiner Komponente (monitoring.gatus)`);
+		});
+	});
+}
+
+/** Rules that watch a component: its own and those of its baseline sets (each once, own first). */
+export function regelnOf(m: MonitoringEntry, index: HomelabIndex): { name: string; grundschutz?: string }[] {
+	const out: { name: string; grundschutz?: string }[] = (m.block.regeln ?? []).map((name) => ({ name }));
+	const seen = new Set(out.map((r) => r.name));
+	for (const g of m.grundschutz) {
+		const set = index.alarmregeln?.block.grundschutz.find((x) => x.name === g);
+		for (const r of set?.regeln ?? []) {
+			if (seen.has(r)) continue;
+			seen.add(r);
+			out.push({ name: r, grundschutz: g });
+		}
+	}
+	return out;
 }
 
 function issue(entry: { issues: Issue[]; field: string }, field: string, message: string, severity: Issue["severity"] = "error") {

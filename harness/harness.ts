@@ -14,7 +14,8 @@ import { renderTasks } from "../src/render/tasks";
 import { renderNetwork } from "../src/render/network";
 import { renderEnergy } from "../src/render/energy";
 import { renderHa } from "../src/render/ha";
-import { backupsOptions, energyOptions, haOptions, networkOptions, scheduleOptions, tasksOptions } from "../src/render/options";
+import { renderMonitoring } from "../src/render/monitoring";
+import { backupsOptions, energyOptions, haOptions, monitoringOptions, networkOptions, scheduleOptions, tasksOptions } from "../src/render/options";
 import type { RenderEnv } from "../src/render/env";
 import { el } from "../src/render/dom";
 import { renderTree } from "../src/render/tree";
@@ -239,10 +240,15 @@ const cards: Record<string, string> = {
 	"card-ha": "Beispiel-HA-Automationen.md",
 	"card-ha-scripts": "Beispiel-HA-Skripte.md",
 	"card-ha-registry": "Beispiel-HA-Benennung.md",
+	"card-stoerung": "Beispiel-Stoerung.md",
+	"card-alarmregeln": "Beispiel-Alarmregeln.md",
 };
 
 if (cards[view]) card(cards[view]);
-else if (view === "card-vm-compact") card("Beispiel-VM.md", { compact: true });
+else if (view.startsWith("monitoring-")) {
+	const { opts } = monitoringOptions({ ansicht: view.slice("monitoring-".length) });
+	block("Monitoring", "homelab-monitoring", (c) => renderMonitoring(c, index, env, opts, {}));
+} else if (view === "card-vm-compact") card("Beispiel-VM.md", { compact: true });
 else if (view === "card-vm-open") {
 	card("Beispiel-VM.md", { compact: true });
 	page.querySelectorAll<HTMLDetailsElement>("details.hv-row")[1].open = true;

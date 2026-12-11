@@ -17,3 +17,4 @@ export * from "./schedule/overlaps";
 export * from "./model/firewall";
 export * from "./nav/model";
 export * from "./model/tables";
+export * from "./model/monitoring";

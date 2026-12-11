@@ -2133,3 +2133,22 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 	.hv-tb-tile .hv-tb-children { margin-left: 0; }
 	.hv-tb-tiles { gap: 6px; }
 }
+
+/* Monitoring and alerting (monitoring, stoerung, alarmregeln) */
+.hv-root .hv-badge-stufe { margin-left: 6px; background: var(--hv-bg-soft); color: var(--text-muted); }
+.hv-root .hv-badge-stufe.is-notfall { color: var(--text-on-accent); background: rgb(var(--color-red-rgb)); }
+.hv-root .hv-badge-stufe.is-kritisch { color: var(--text-normal); background: rgba(var(--color-red-rgb), 0.18); }
+.hv-root .hv-badge-stufe.is-warnung { color: var(--text-normal); background: rgba(var(--color-yellow-rgb), 0.22); }
+.hv-root .hv-badge-stufe.is-watchdog { color: var(--text-muted); background: transparent; border: 1px dashed var(--hv-border-strong); }
+.hv-root td > .hv-badge-stufe:first-child, .hv-root .hv-card-title-row > .hv-badge-stufe { margin-left: 0; }
+.hv-mon-line { line-height: 1.6; }
+.hv-mon-line + .hv-mon-line { margin-top: 1px; }
+.hv-mon-name.is-unresolved { text-decoration: underline dotted rgb(var(--color-red-rgb)); }
+.hv-mon-fall { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: var(--text-muted); }
+.hv-mon-luecke { color: var(--text-muted); }
+.hv-section-monitoring, .hv-section-stoerung, .hv-section-alarmregeln { display: flex; flex-direction: column; gap: 8px; }
+.hv-card.hv-stoerung { border-left: 3px solid var(--hv-border-strong); }
+.hv-card.hv-stoerung.is-notfall { border-left-color: rgb(var(--color-red-rgb)); }
+.hv-card.hv-stoerung.is-kritisch { border-left-color: rgba(var(--color-red-rgb), 0.6); }
+.hv-card.hv-stoerung.is-warnung { border-left-color: rgba(var(--color-yellow-rgb), 0.8); }
+.hv-monitoring-table td { vertical-align: top; }

@@ -52,6 +52,13 @@ backup:
     tz: Europe/Berlin
     grace: 2h
     retention: {keep-weekly: 3, keep-monthly: 3}
+monitoring:
+  schema: 1
+  gatus: ["Beispiel-App"]
+  regeln: ["DockerBackupFehler"]
+  dashboards:
+    - {title: "Hardware 1 Überblick", url: "https://grafana.example.invalid/d/hw-01-ueberblick"}
+  luecken: ["Login wird nicht eigens geprüft"]
 ---
 # Beispiel-App
 

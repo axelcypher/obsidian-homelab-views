@@ -12,6 +12,9 @@ import {
 	ENERGY_KEY,
 	HA_KEY,
 	HA_REGISTRY_KEY,
+	MONITORING_KEY,
+	STOERUNG_KEY,
+	ALARMREGELN_KEY,
 	NoteRecord,
 	buildIndex,
 	hasHomelabData,
@@ -49,6 +52,9 @@ export class HomelabStore extends Events {
 			fm[ENERGY_KEY] ?? null,
 			fm[HA_KEY] ?? null,
 			fm[HA_REGISTRY_KEY] ?? null,
+			fm[MONITORING_KEY] ?? null,
+			fm[STOERUNG_KEY] ?? null,
+			fm[ALARMREGELN_KEY] ?? null,
 			fm[HA_KEY] !== undefined ? headings ?? null : null,
 		]);
 	}
@@ -82,7 +88,7 @@ export class HomelabStore extends Events {
 		if (!idx) {
 			idx = buildIndex(this.records(folder));
 			this.cache.set(key, idx);
-			for (const e of [...idx.backups, ...idx.network, ...idx.tasks, ...idx.apps, ...idx.energy, ...idx.ha, ...idx.haRegistries]) {
+			for (const e of [...idx.backups, ...idx.network, ...idx.tasks, ...idx.apps, ...idx.energy, ...idx.ha, ...idx.haRegistries, ...idx.monitoring, ...idx.stoerungen, ...idx.alarmregelnAll]) {
 				const file = this.app.vault.getAbstractFileByPath(e.note.path);
 				if (file instanceof TFile) this.signatures.set(file.path, this.sig(file));
 			}
