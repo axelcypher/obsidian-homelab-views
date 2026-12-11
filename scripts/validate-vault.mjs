@@ -1,8 +1,10 @@
-// Prüft alle Frontmatter-Blöcke (network-flow, backup, tasks, app, energy, ha, ha-registry) im Vault mit dem Kern
+// Prüft alle Frontmatter-Blöcke (network-flow, backup, tasks, app, energy, ha, ha-registry, monitoring, stoerung, alarmregeln) im Vault mit dem Kern
 // des Plugins Homelab Views, dazu alle Codeblöcke homelab-tree, homelab-flow, homelab-firewall und die Tabellenkarten
 // (homelab-toc, -facts, -fields, -tools, -parts, -versions, -steps, -compare, -decisions, -problems, -commands) und jede _nav.md. Aufruf:
 //   HV_PLUGIN=<Pfad zum Checkout von obsidian-homelab-views> node validate_vault.mjs <vault-root oder homelab-docs/docs> [--overlaps]
 // Voraussetzung im Plugin-Checkout: npm ci && npm test (erzeugt build/test/core.mjs).
+// Mit HV_GITOPS=<Pfad zum Checkout von gitops-homelab> zusätzlich: Alarmregeln-Katalog gegen rules.yaml der App monitoring
+// (Namen, Stufen, Annotation doku = Notiz des Störungsfalls) und gegen die Gatus-Checks (Name und Gruppe).
 // Letzte Zeile muss "issues 0" zeigen. Ordner _privat/_private werden übersprungen.
 import fs from "node:fs";
 import path from "node:path";
@@ -42,13 +44,56 @@ let issues = 0;
 // ha: Abweichungen des Live-Stands von den Benennungsregeln (Name, Altkategorie, Raum vor Funktion, ohne Labels)
 // stehen als ABWEICHUNG da und zählen nicht als Issue; sie verschwinden, wenn HA korrigiert oder legacy-name gesetzt ist.
 let deviations = 0;
-for (const e of [...idx.backups, ...idx.network, ...(idx.tasks ?? []), ...(idx.apps ?? []), ...(idx.energy ?? []), ...(idx.ha ?? []), ...(idx.haRegistries ?? [])]) for (const i of e.issues) {
+for (const e of [...idx.backups, ...idx.network, ...(idx.tasks ?? []), ...(idx.apps ?? []), ...(idx.energy ?? []), ...(idx.ha ?? []), ...(idx.haRegistries ?? []), ...(idx.monitoring ?? []), ...(idx.stoerungen ?? []), ...(idx.alarmregelnAll ?? [])]) for (const i of e.issues) {
   if (i.deviation) { deviations++; console.log("ABWEICHUNG", e.note.path, i.field, i.message ?? ""); continue; }
   issues++; console.log("ISSUE", e.note.path, i.field, i.message ?? "");
 }
 // Ohne Prüfgrundlage werden Bereich, Kategorie und Labels der ha-Einträge nicht geprüft (Hinweis, kein Issue).
 if ((idx.ha ?? []).length && !idx.haRegistry && !(idx.haRegistries ?? []).length) console.log("HINWEIS keine Notiz mit ha-registry: Bereich, Kategorie und Labels der ha-Einträge ungeprüft");
 for (const i of (idx.issues ?? [])) { issues++; console.log("ISSUE", JSON.stringify(i)); }
+// Abgleich mit gitops-homelab (nur mit HV_GITOPS): Regeln und Gatus-Checks wie im Repo, doku zeigt auf den Fall.
+let gitopsRules = 0;
+if (process.env.HV_GITOPS && idx.alarmregeln) {
+  const g = path.resolve(process.env.HV_GITOPS);
+  const reg = idx.alarmregeln; const at = reg.note.path;
+  const bad = (field, msg) => { issues++; console.log("ISSUE", at, field, msg); };
+  const live = new Map();
+  for (const doc of yaml.loadAll(fs.readFileSync(path.join(g, "apps/k3s/monitoring/manifests/rules.yaml"), "utf8"))) {
+    for (const text of Object.values(doc?.data ?? {})) {
+      for (const grp of yaml.load(text)?.groups ?? []) for (const r of grp.rules ?? []) {
+        if (!r.alert) continue;
+        const e = live.get(r.alert) ?? { stufen: new Set(), doku: new Set() };
+        if (r.labels?.severity) e.stufen.add(r.labels.severity);
+        e.doku.add(r.annotations?.doku ?? "");
+        live.set(r.alert, e);
+      }
+    }
+  }
+  gitopsRules = live.size;
+  const faelle = new Map(idx.stoerungen.map((s) => [s.note.path.replace(/\.md$/, ""), s]));
+  reg.block.regeln.forEach((r, i) => {
+    const e = live.get(r.name);
+    if (!e) { if (r.quelle !== "extern") bad(`alarmregeln.regeln[${i}]`, `Regel ${r.name} fehlt in rules.yaml`); return; }
+    const want = [...e.stufen].sort().join(", "); const have = [...r.stufen].sort().join(", ");
+    if (want !== have) bad(`alarmregeln.regeln[${i}].stufen`, `${r.name}: rules.yaml hat ${want}, Katalog ${have}`);
+    for (const d of e.doku) {
+      if (!d) { bad(`alarmregeln.regeln[${i}]`, `${r.name}: Annotation doku fehlt in rules.yaml`); continue; }
+      const s = faelle.get(d);
+      if (!s) bad(`alarmregeln.regeln[${i}]`, `${r.name}: doku ${d} ist kein Störungsfall`);
+      else if (!(s.block.alarme ?? []).includes(r.name)) bad(`alarmregeln.regeln[${i}]`, `${r.name}: doku ${d} nennt die Regel nicht unter alarme`);
+    }
+  });
+  const known = new Set(reg.block.regeln.map((r) => r.name));
+  for (const name of live.keys()) if (!known.has(name)) bad("alarmregeln.regeln", `Regel ${name} aus rules.yaml fehlt im Katalog`);
+  const gatus = yaml.load(fs.readFileSync(path.join(g, "apps/k3s/gatus/manifests/config.yaml"), "utf8"));
+  const groupOf = new Map((gatus?.endpoints ?? []).map((e) => [e.name, e.group]));
+  for (const [name, group] of groupOf) {
+    const k = idx.gatusGruppe.get(name);
+    if (!k) bad("alarmregeln.gatus", `Gatus-Check „${name}“ (${group}) fehlt im Katalog`);
+    else if (k.gruppe !== group) bad("alarmregeln.gatus", `Gatus-Check „${name}“: Gruppe in Gatus ${group}, im Katalog ${k.gruppe}`);
+  }
+  for (const name of idx.gatusGruppe.keys()) if (!groupOf.has(name)) bad("alarmregeln.gatus", `Gatus-Check „${name}“ gibt es in Gatus nicht`);
+}
 // homelab-tree und homelab-flow: Optionen und Inhalt jedes Codeblocks (Zeilen relativ zum Block).
 let trees = 0;
 let flows = 0;
@@ -189,7 +234,7 @@ if (core.parseNav) {
     });
   }
 }
-console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "ha entries", (idx.ha ?? []).length, "ha-registry", (idx.haRegistries ?? []).length, "ha deviations", deviations, "tree blocks", trees, "flow blocks", flows, "table blocks", tables, "firewall rules", fwRules, "nav sets", navSets, "issues", issues);
+console.log("backup blocks", idx.backups.length, "network blocks", idx.network.length, "task blocks", (idx.tasks ?? []).length, "app blocks", (idx.apps ?? []).length, "energy blocks", (idx.energy ?? []).length, "ha entries", (idx.ha ?? []).length, "ha-registry", (idx.haRegistries ?? []).length, "ha deviations", deviations, "monitoring blocks", (idx.monitoring ?? []).length, "stoerung blocks", (idx.stoerungen ?? []).length, ...(process.env.HV_GITOPS ? ["gitops rules", gitopsRules] : []), "tree blocks", trees, "flow blocks", flows, "table blocks", tables, "firewall rules", fwRules, "nav sets", navSets, "issues", issues);
 if (process.argv[3] === "--overlaps") {
   const blocks = [];
   for (const e of idx.tasks) { const b = e.block; if (b.schedule?.kind === "times" && b.tz) blocks.push({ key: e.key, id: b.id, notePath: e.note.path, type: "task", taskKind: b.kind, graceMs: b.durationMs, schedule: b.schedule, tz: b.tz }); }

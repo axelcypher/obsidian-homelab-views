@@ -21,6 +21,10 @@ flow diagrams (`homelab-flow`), firewall rule tables (`homelab-firewall`) and el
   template entities), schema 1, with **`ha-registry`** as the basis for checking them (areas, categories
   per scope, labels; exactly one note) (vault note
   `homelab-docs/projects/homelab-views/Frontmatter für HA-Configs.md`)
+- **`monitoring`**, **`stoerung`**, **`alarmregeln`** – monitoring and alerting, schema 1, defined by this
+  plugin (vault note `homelab-docs/projects/homelab-views/Frontmatter für Monitoring.md`): the catalog of
+  severity levels, alert rules, Gatus checks and baseline sets (`alarmregeln`, exactly one note), what
+  watches each component (`monitoring`) and the cases of the trouble compendium (`stoerung`)
 
 Examples of every card and code block, with invented data, live in the vault under
 `homelab-docs/_beispiele/frontmatter-rendering/` (start page “Beispiele Homelab Views”: one page per
@@ -65,6 +69,15 @@ top (or bottom) of the note, in reading view and Live Preview:
   The note with `ha-registry` shows the registry: areas, categories per scope (old ones dashed) and
   labels, each with how many entries use it.
 
+- **Monitoring** (`monitoring`): a section “Überwachung” with the Gatus checks (level from the catalog,
+  group, delay), the component's own rules and the baseline sets (“Grundschutz”, folded; by default the
+  set of the app's platform: `k3s` → `k3s-app`, `docker` → `docker-app`), each rule with its levels,
+  meaning and the case of the compendium it leads to, the way of the levels that can fire (“Meldeweg”:
+  push, mail, repeat), the cases that concern the component, dashboards and known gaps (`luecken`).
+- **Trouble case** (`stoerung`): a card with title and urgency, symptoms, the alerts and Gatus checks
+  that lead here (with the component of each check), the components and the way of the levels.
+- **Alert catalog** (`alarmregeln`): the levels with way and repeat and the counts; the lists are the
+  code block `homelab-monitoring`.
 - **Network:** machines and devices with their addresses (IP, subnet, guest interface, MAC –
   monospace, click to copy), host, cluster, **home subnet** (rule R1 of the vault note
   `Netzwerk-Grundregeln`: lowest-numbered subnet whose role has a card, or `home` when set),
@@ -527,6 +540,32 @@ running), a machine its type and Proxmox host, a cluster, energy device or Home 
 matching icon and badge. Problems (too many or too few cells, unknown options, a tool access that
 is not read/write/destructive) show below the card; `scripts/validate-vault.mjs` checks every
 table card and, for `homelab-toc`, that each linked note exists.
+
+### `homelab-monitoring`
+
+Monitoring and alerting from the `monitoring`, `stoerung` and `alarmregeln` blocks, one view per block:
+
+````markdown
+```homelab-monitoring
+ansicht: komponenten   # komponenten (default), regeln, gatus or stoerungen
+luecken: false         # komponenten: only those with known gaps
+path: homelab-docs/docs/apps
+```
+````
+
+- **komponenten:** one row per component: Gatus checks with level, own rules and baseline sets, cases, gaps.
+- **regeln:** the catalog: rule, levels, source, meaning, components or baseline sets, case.
+- **gatus:** all checks of the catalog grouped by Gatus group (with level and delay), each with its
+  component and case.
+- **stoerungen:** the compendium: case, urgency, symptoms, alerts and checks, components.
+
+The index checks the blocks against each other: rules, checks and baseline sets must be in the
+catalog, a Gatus check belongs to exactly one component, every rule belongs to a component or a
+baseline set and (except the watchdog) has a case, every check has a component, and the components of
+a case must be notes with a `monitoring` block. `scripts/validate-vault.mjs` with
+`HV_GITOPS=<checkout of gitops-homelab>` also compares the catalog with `rules.yaml` of the monitoring
+app (names, levels, annotation `doku` = the note of the case) and with the Gatus configuration (names
+and groups).
 
 ## Doku-Navigation
 

@@ -1,5 +1,5 @@
 /** Card view of one note: its app profile, energy devices, network-flow resources, backup blocks and tasks. */
-import { AppEntry, BackupEntry, EnergyEntry, HaEntry, HaRegistryEntry, HomelabIndex, NetworkEntry, NoteRef, TaskEntry, backupTitle, errorCount, findResourceNote, homeSubnet, taskTitle } from "../model/index";
+import { AlarmregelnEntry, AppEntry, BackupEntry, MonitoringEntry, StoerungEntry, EnergyEntry, HaEntry, HaRegistryEntry, HomelabIndex, NetworkEntry, NoteRef, TaskEntry, backupTitle, errorCount, findResourceNote, homeSubnet, taskTitle } from "../model/index";
 import { addressSortKey, compareKeys } from "../model/ip";
 import { NO_CARD_ROLES } from "../model/network";
 import type { NetworkResource } from "../model/network";
@@ -7,6 +7,7 @@ import { formatDuration, labelRun, nextRun } from "../schedule/schedule";
 import { appCard } from "./app";
 import { energySection } from "./energy";
 import { haRegistrySection, haSection } from "./ha";
+import { alarmregelnSection, monitoringSection, stoerungSection } from "./monitoring";
 import { breakable, el, txt } from "./dom";
 import type { RenderEnv } from "./env";
 import {
@@ -42,6 +43,9 @@ export interface CardData {
 	energy?: EnergyEntry[];
 	ha?: HaEntry[];
 	haRegistry?: HaRegistryEntry;
+	monitoring?: MonitoringEntry[];
+	stoerungen?: StoerungEntry[];
+	alarmregeln?: AlarmregelnEntry[];
 }
 
 export interface CardOptions {
@@ -51,13 +55,23 @@ export interface CardOptions {
 	network?: boolean;
 	backup?: boolean;
 	tasks?: boolean;
+	monitoring?: boolean;
 	/** Backups and tasks as one-line rows that open into the full card (side column, phone). */
 	compact?: boolean;
 }
 
 /** True when the note card has something besides backups and tasks (app, energy, network, Home Assistant). */
 export function hasMainSections(data: CardData): boolean {
-	return !!(data.apps?.length || data.energy?.length || data.network.length || data.ha?.length || data.haRegistry);
+	return !!(
+		data.apps?.length ||
+		data.energy?.length ||
+		data.network.length ||
+		data.ha?.length ||
+		data.haRegistry ||
+		data.monitoring?.length ||
+		data.stoerungen?.length ||
+		data.alarmregeln?.length
+	);
 }
 
 /** True when the note has backup or tasks blocks. */
@@ -79,6 +93,15 @@ export function renderNoteCard(
 		const section = el(root, "div", "hv-section hv-section-app");
 		for (const e of apps) appCard(section, e, env);
 	}
+	const stoerungen = data.stoerungen ?? [];
+	const alarmregeln = data.alarmregeln ?? [];
+	const showStoerung = opts.monitoring !== false && (stoerungen.length > 0 || alarmregeln.length > 0);
+	if (showStoerung) {
+		if (alarmregeln.length) alarmregelnSection(root, alarmregeln, index, env);
+		if (stoerungen.length) stoerungSection(root, stoerungen, index, env);
+	}
+	const monitoring = data.monitoring ?? [];
+	const showMonitoring = opts.monitoring !== false && monitoring.length > 0;
 	const energy = data.energy ?? [];
 	const showEnergy = opts.energy !== false && energy.length > 0;
 	if (showEnergy) energySection(root, energy, index, env, data.note);
@@ -96,6 +119,8 @@ export function renderNoteCard(
 		if (subnets.length) subnetCard(section, subnets, env);
 		if (zigbee.length) zigbeeCard(section, zigbee, index, env);
 	}
+
+	if (showMonitoring) monitoringSection(root, monitoring, index, env);
 
 	if (showBackup) {
 		const section = el(root, "div", `hv-section hv-section-backup${opts.compact ? " is-compact" : ""}`);
@@ -130,7 +155,7 @@ export function renderNoteCard(
 		if (data.haRegistry) haRegistrySection(root, data.haRegistry, index, env);
 	}
 
-	if (!showApp && !showEnergy && !showNet && !showBackup && !showTasks && !showHa) el(root, "div", { cls: "hv-empty", text: "Keine Homelab-Daten in dieser Notiz." });
+	if (!showApp && !showEnergy && !showNet && !showBackup && !showTasks && !showHa && !showMonitoring && !showStoerung) el(root, "div", { cls: "hv-empty", text: "Keine Homelab-Daten in dieser Notiz." });
 	return root;
 }
 

@@ -50,6 +50,7 @@ export interface CardBlockOptions {
 	app: boolean;
 	energy: boolean;
 	ha: boolean;
+	monitoring: boolean;
 	/** Backups and tasks as compact rows; unset = compact on phones only. */
 	compact?: boolean;
 }
@@ -204,7 +205,7 @@ export function cardOptions(raw: unknown): Parsed<CardBlockOptions> {
 	const problems: string[] = [];
 	const o = asObject(raw, problems);
 	unknown(o, ["note", "show", "compact"], problems);
-	const show = strings(o.show, ["app", "energy", "network", "backup", "tasks", "ha"] as const, "show", problems);
+	const show = strings(o.show, ["app", "energy", "network", "backup", "tasks", "ha", "monitoring"] as const, "show", problems);
 	const compact = o.compact === undefined ? undefined : bool(o.compact, "compact", false, problems);
 	let note: string | undefined;
 	if (typeof o.note === "string") note = o.note.trim().replace(/^\[\[|\]\]$/g, "").split("|")[0];
@@ -220,6 +221,7 @@ export function cardOptions(raw: unknown): Parsed<CardBlockOptions> {
 			app: show ? show.includes("app") : true,
 			energy: show ? show.includes("energy") : true,
 			ha: show ? show.includes("ha") : true,
+			monitoring: show ? show.includes("monitoring") : true,
 			compact,
 		},
 		problems,
@@ -286,4 +288,25 @@ export function haOptions(raw: unknown): Parsed<HaOptions> {
 		},
 		problems,
 	};
+}
+
+export const MONITORING_VIEWS = ["komponenten", "regeln", "gatus", "stoerungen"] as const;
+export type MonitoringView = (typeof MONITORING_VIEWS)[number];
+
+export interface MonitoringOptions extends CommonOptions {
+	ansicht?: MonitoringView;
+	/** Komponenten: only those with gaps (`luecken`) */
+	luecken: boolean;
+}
+
+export function monitoringOptions(raw: unknown): Parsed<MonitoringOptions> {
+	const problems: string[] = [];
+	const o = asObject(raw, problems);
+	unknown(o, ["ansicht", "luecken", "path"], problems);
+	let ansicht: MonitoringView | undefined;
+	if (o.ansicht !== undefined) {
+		if (typeof o.ansicht === "string" && (MONITORING_VIEWS as readonly string[]).includes(o.ansicht)) ansicht = o.ansicht as MonitoringView;
+		else problems.push(`ansicht: erlaubt sind ${MONITORING_VIEWS.join(", ")}`);
+	}
+	return { opts: { ansicht, luecken: bool(o.luecken, "luecken", false, problems), path: path(o.path, problems) }, problems };
 }
