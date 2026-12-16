@@ -16,6 +16,8 @@ export interface RenderEnv {
 	copy(text: string): Promise<void>;
 	/** Finds the note documenting a machine, cluster or host by name (outside the index too). */
 	resolveName?(name: string): NoteRef | undefined;
+	/** Resolves a wiki link to an image (persona pictures): URL for <img> and the file to open. */
+	image?(link: string): { src: string; target?: NoteRef } | undefined;
 }
 
 /** Per-view UI state (sorting, filters) that survives re-renders. */

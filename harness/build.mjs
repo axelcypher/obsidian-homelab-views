@@ -56,6 +56,14 @@ for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith(".md")).sort()
 	if (text.includes("```homelab-firewall")) texts.push({ path: f, text });
 }
 
+// Notes with suno/lyrics blocks (the song cards read the whole note).
+const songs = [];
+for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith(".md")).sort()) {
+	const text = fs.readFileSync(path.join(fixtures, f), "utf8");
+	if (/^```(suno|lyrics)\b/m.test(text)) songs.push({ path: f, text });
+}
+for (const f of fs.readdirSync(fixtures).filter((f) => /\.(svg|png|jpe?g)$/i.test(f))) fs.copyFileSync(path.join(fixtures, f), path.join(out, f));
+
 // Doku-Navigation: every _nav.md under harness/nav/ is one set.
 const navs = [];
 const navDir = path.join(here, "nav");
@@ -70,7 +78,7 @@ await esbuild.build({
 	format: "iife",
 	target: "es2020",
 	outfile: path.join(out, "harness.js"),
-	define: { __RECORDS__: JSON.stringify(records), __TREES__: JSON.stringify(trees), __FLOWS__: JSON.stringify(flows), __TEXTS__: JSON.stringify(texts), __NAVS__: JSON.stringify(navs), __TABLES__: JSON.stringify(tables) },
+	define: { __RECORDS__: JSON.stringify(records), __TREES__: JSON.stringify(trees), __FLOWS__: JSON.stringify(flows), __TEXTS__: JSON.stringify(texts), __NAVS__: JSON.stringify(navs), __TABLES__: JSON.stringify(tables), __SONGS__: JSON.stringify(songs) },
 	logLevel: "warning",
 });
 

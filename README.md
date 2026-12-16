@@ -25,6 +25,10 @@ flow diagrams (`homelab-flow`), firewall rule tables (`homelab-firewall`) and el
   plugin (vault note `homelab-docs/projects/homelab-views/Frontmatter für Monitoring.md`): the catalog of
   severity levels, alert rules, Gatus checks and baseline sets (`alarmregeln`, exactly one note), what
   watches each component (`monitoring`) and the cases of the trouble compendium (`stoerung`)
+- **`persona`** – the profile of a singer persona with picture (project Raptured Drum), schema 1, defined
+  by this plugin, together with the code blocks `suno` and `lyrics` (vault note
+  `homelab-docs/projects/homelab-views/Frontmatter für Songs und Personas.md`); unlike the homelab keys
+  it works in every folder of the vault
 
 Examples of every card and code block, with invented data, live in the vault under
 `homelab-docs/_beispiele/frontmatter-rendering/` (start page “Beispiele Homelab Views”: one page per
@@ -566,6 +570,29 @@ a case must be notes with a `monitoring` block. `scripts/validate-vault.mjs` wit
 `HV_GITOPS=<checkout of gitops-homelab>` also compares the catalog with `rules.yaml` of the monitoring
 app (names, levels, annotation `doku` = the note of the case) and with the Gatus configuration (names
 and groups).
+
+## Songs and personas
+
+For the song texts of the project Raptured Drum (Suno). Three cards, one lyrics text:
+
+- **`persona`** (frontmatter of the persona note): profile with picture (`bild: "[[….png]]"`), name,
+  original spelling, concept, short line, nickname, fans, age, voice (`stimme.clean`, `stimme.scream`, more
+  keys allowed), colours (`"Name #hex"`, quoted: unquoted YAML cuts at ` #`; `Name 9a86b8` works too), quote,
+  album (wiki link), base Suno style (folded, with copy button), status and free lines (`weitere`). Like
+  backups and tasks it goes into the side column right of the text when the margin is wide enough
+  (setting "seitlich"); otherwise across the top, image left; on phones as a folded row with a thumbnail.
+- **`suno`** (code block, YAML): `style` (required), `exclude`, `model`, `vocal` (female/male),
+  `weirdness`, `style-influence`, `audio-influence` (0–100), `title`, `persona` (wiki link: name and
+  thumbnail in the header) and `lyrics` (wiki link to another note whose `lyrics` block counts). Copy
+  buttons for style and exclude, sliders as chips, character counters against Suno's limits by model
+  (v4.5 and newer 1,000 / 5,000, older 200 / 3,000; Suno cuts the rest silently). Below, folded, the
+  lyrics with metatags highlighted, with counter and copy button.
+- **`lyrics`** (code block): the text exactly as it goes into Suno, metatags in `[…]` included. It is
+  the only copy of the text: the Suno card of the same note reads it. The card shows it open, without
+  metatags (own lines and inside lines; round brackets and capitals stay, the gaps become one stanza
+  break), two columns when wide, with a copy button for the clean text.
+
+Both blocks re-render when the note (or the linked lyrics or persona note) changes.
 
 ## Doku-Navigation
 
