@@ -1,6 +1,6 @@
 /**
  * Frontmatter key `tasks`, schema 1: scheduled work that is not a backup
- * (vault: homelab-docs/projects/homelab-views/Frontmatter für geplante Aufgaben.md).
+ * (vault: homelab-docs/_agents/karten/Frontmatter für geplante Aufgaben.md).
  *
  * `runner` says who starts the task, and the kinds are kept apart on purpose:
  * - `cron`   a crontab line on a host (Proxmox node, VM, bare metal)

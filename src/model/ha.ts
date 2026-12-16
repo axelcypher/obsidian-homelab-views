@@ -1,7 +1,7 @@
 /**
  * Frontmatter key `ha`, schema 1: Home Assistant configs – automations, scripts, helpers,
  * timers, scenes, groups, blueprints and template entities
- * (vault: homelab-docs/projects/homelab-views/Frontmatter für HA-Configs.md).
+ * (vault: homelab-docs/_agents/karten/Frontmatter für HA-Configs.md).
  *
  * One entry per config, in the note that holds its YAML block. The YAML stays in the text of
  * the note; the frontmatter only says what the config is, where it belongs (area, category,

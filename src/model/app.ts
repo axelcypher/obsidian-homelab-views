@@ -1,6 +1,6 @@
 /**
  * Frontmatter key `app`, schema 1: the profile of an app ("App-Steckbrief")
- * (vault: homelab-docs/projects/homelab-views/Frontmatter für App-Steckbriefe.md).
+ * (vault: homelab-docs/_agents/karten/Frontmatter für App-Steckbriefe.md).
  *
  * It holds the facts every app note used to repeat by hand: what the app is for,
  * where and how it is deployed, the versions in use and whether updates are due,

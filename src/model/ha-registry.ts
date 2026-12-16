@@ -1,7 +1,7 @@
 /**
  * Frontmatter key `ha-registry`, schema 1: the areas, categories (per scope) and labels that
  * exist in Home Assistant – the basis for checking `ha` entries
- * (vault: homelab-docs/projects/homelab-views/Frontmatter für HA-Configs.md).
+ * (vault: homelab-docs/_agents/karten/Frontmatter für HA-Configs.md).
  * Exactly one note carries it (`benennung-kategorien-labels`); Smarthome keeps it in sync
  * with the area, category and label registries of Home Assistant.
  */
