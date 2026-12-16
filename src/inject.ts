@@ -19,6 +19,8 @@ import { App, MarkdownView, Platform } from "obsidian";
 import { hasHomelabData, isPrivatePath, noteRef } from "./model/index";
 import { el } from "./render/dom";
 import { hasMainSections, hasScheduleSections, renderNoteCard } from "./render/card";
+import { PERSONA_KEY, ParsedPersona, parsePersona } from "./model/song";
+import { PersonaMode, renderPersona } from "./render/song";
 import type HomelabViewsPlugin from "./main";
 
 const CARD = "hv-auto-card";
@@ -196,8 +198,12 @@ export class CardInjector {
 		const { settings, store } = this.plugin;
 		const file = view.file;
 		const fm = file ? store.frontmatter(file) : undefined;
+		// The persona profile (project Raptured Drum) needs no index, only its own frontmatter.
+		const personaRaw = fm?.[PERSONA_KEY];
+		const persona: ParsedPersona | undefined = file && personaRaw !== undefined && !isPrivatePath(file.path) ? parsePersona(personaRaw) : undefined;
+		const homelab = hasHomelabData(fm);
 		const want =
-			!!file && settings.autoCard && !isPrivatePath(file.path) && hasHomelabData(fm) && this.manual.get(file.path) !== true;
+			!!file && settings.autoCard && !isPrivatePath(file.path) && (homelab || !!persona?.persona) && this.manual.get(file.path) !== true;
 
 		if (file && want && !this.manual.has(file.path)) {
 			// Learn once whether the note has its own homelab-card block.
@@ -215,13 +221,14 @@ export class CardInjector {
 		// An infobox uses the same margin; then everything stays in the card on top.
 		const sideAllowed =
 			position === "side" && !Platform.isPhone && !fm?.infobox && !view.containerEl.classList.contains("has-infobox");
-		const index = file && want ? store.indexForNote(file.path) : undefined;
+		const index = file && want && homelab ? store.indexForNote(file.path) : undefined;
 		const data = file ? index?.byNote.get(file.path) : undefined;
 		const cardData = file && data ? { note: noteRef(file.path), ...data } : undefined;
 
 		for (const name of ["preview", "editor"] as SlotName[]) {
 			const frame = want ? this.frame(view, name) : null;
-			const textRight = frame && sideAllowed && cardData && hasScheduleSections(cardData) ? this.textRight(frame) : null;
+			const sideContent = (!!cardData && hasScheduleSections(cardData)) || !!persona?.persona;
+			const textRight = frame && sideAllowed && sideContent ? this.textRight(frame) : null;
 			const side = textRight !== null;
 			const sig = file
 				? JSON.stringify([
@@ -234,19 +241,25 @@ export class CardInjector {
 						side,
 						fm?.backup ?? null,
 						fm?.["network-flow"] ?? null,
+						personaRaw ?? null,
 					])
 				: "";
 
 			// Card on top (or bottom): without backups and tasks while they sit in the side column.
-			const showCard = !!cardData && (!side || hasMainSections(cardData));
+			const showCard = (!!cardData && (!side || hasMainSections(cardData))) || (!!persona?.persona && !side);
 			this.place(view, name, CARD, bottom ? "is-bottom" : "is-top", showCard ? () => this.slot(view, name, bottom) : null, sig, file?.path, (target) => {
+				if (persona?.persona && !side && file) this.persona(target, persona, file.path, Platform.isPhone ? "row" : "top");
 				if (index && cardData) renderNoteCard(target, cardData, index, this.plugin.env(cardData.note.path), side ? { backup: false, tasks: false } : { compact });
 			});
 
 			// Side column with the compact rows.
 			const anchor = this.place(view, name, SIDE, "", side ? () => this.sideSlot(view, name) : null, sig, file?.path, (target) => {
-				if (!index || !cardData) return;
 				const col = el(target, "div", "hv-side-col");
+				if (persona?.persona && file) this.persona(col, persona, file.path, "side");
+				if (!index || !cardData || !hasScheduleSections(cardData)) {
+					if (!col.firstChild) col.remove();
+					return;
+				}
 				renderNoteCard(col, cardData, index, this.plugin.env(cardData.note.path), {
 					app: false,
 					energy: false,
@@ -262,6 +275,14 @@ export class CardInjector {
 				if (base.width) col.style.left = `${Math.round(textRight - base.left + SIDE_GAP)}px`;
 			}
 		}
+	}
+
+	/** The persona profile with its picture resolved from the note's folder. */
+	private persona(target: HTMLElement, parsed: ParsedPersona, path: string, mode: PersonaMode): void {
+		if (!parsed.persona) return;
+		const env = this.plugin.env(path);
+		const img = parsed.persona.bild ? env.image?.(parsed.persona.bild) : undefined;
+		renderPersona(target, parsed.persona, parsed.issues, env, mode, img);
 	}
 
 	/**

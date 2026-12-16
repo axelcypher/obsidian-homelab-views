@@ -1,0 +1,330 @@
+/**
+ * Songs and personas (project Raptured Drum): the `persona` frontmatter block
+ * (profile with image), the `suno` code block (prompt fields for Suno) and the
+ * `lyrics` code block, the one lyrics text with Suno metatags that both the
+ * Suno card (with tags, folded) and the lyrics card (without tags) show.
+ */
+import { Checker, Issue, Raw, isObject, show } from "./check";
+import { linkName } from "./monitoring";
+
+export const PERSONA_KEY = "persona";
+export const SONG_BLOCKS = ["suno", "lyrics"] as const;
+
+/** One line of the profile: label and text. */
+export type PersonaLine = [label: string, text: string];
+
+export interface PersonaColor {
+	name: string;
+	/** `#rgb` or `#rrggbb`; missing = shown as text only */
+	hex?: string;
+}
+
+export interface Persona {
+	name: string;
+	original?: string;
+	/** Link target of the image (without [[ ]]) */
+	bild?: string;
+	konzept?: string;
+	kurz?: string;
+	/** Nickname, fans, age … in the order of the schema */
+	lines: PersonaLine[];
+	/** clean, scream and further voice keys */
+	stimme: PersonaLine[];
+	farben: PersonaColor[];
+	zitat?: string;
+	/** Link target (when given as [[…]]) or plain text */
+	album?: { text: string; link?: string };
+	sunoStyle?: string;
+	status?: string;
+	/** Free lines from `weitere` */
+	weitere: PersonaLine[];
+}
+
+export interface ParsedPersona {
+	persona?: Persona;
+	issues: Issue[];
+}
+
+const PERSONA_FIELDS = ["name", "original", "bild", "konzept", "kurz", "spitzname", "fans", "alter", "stimme", "farben", "zitat", "album", "suno-style", "status", "weitere"];
+const LINE_FIELDS: [key: string, label: string][] = [
+	["spitzname", "Spitzname"],
+	["fans", "Fans"],
+	["alter", "Alter"],
+];
+
+/** Text value: strings as they are, numbers and booleans as text (YAML reads `alter: 20` as a number). */
+function text(c: Checker, obj: Raw, key: string, required = false): string | undefined {
+	const v = obj[key];
+	if (v === undefined || v === null) {
+		if (required) c.missing(key);
+		return undefined;
+	}
+	if (typeof v === "number" || typeof v === "boolean") return String(v);
+	if (typeof v !== "string") {
+		c.wrongType(key, "Text", v);
+		return undefined;
+	}
+	const t = v.trim();
+	if (!t) {
+		if (required) c.error(key, "darf nicht leer sein");
+		return undefined;
+	}
+	return t;
+}
+
+/** `[[Ziel|Alias]]` → { link: "Ziel", text: "Alias" }; plain text → { text }. */
+export function wikiValue(v: string): { text: string; link?: string } {
+	const m = /^\s*!?\[\[([^\]]+)\]\]\s*$/.exec(v);
+	if (!m) return { text: v.trim() };
+	const [target, alias] = m[1].split("|");
+	const link = linkName(`[[${target}]]`);
+	return { text: (alias ?? link).trim(), link };
+}
+
+/** A map of label → text (also a list of one-key maps) as profile lines. */
+function lineMap(c: Checker, key: string, v: unknown): PersonaLine[] {
+	const out: PersonaLine[] = [];
+	const add = (k: string, val: unknown, field: string) => {
+		if (val === null || val === undefined || val === "") return;
+		if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") out.push([k, String(val).trim()]);
+		else c.wrongType(field, "Text", val);
+	};
+	if (isObject(v)) for (const [k, val] of Object.entries(v)) add(k, val, `${key}.${k}`);
+	else if (Array.isArray(v))
+		v.forEach((item, i) => {
+			if (isObject(item)) for (const [k, val] of Object.entries(item)) add(k, val, `${key}[${i}].${k}`);
+			else if (typeof item === "string" && item.includes(":")) {
+				const at = item.indexOf(":");
+				out.push([item.slice(0, at).trim(), item.slice(at + 1).trim()]);
+			} else c.error(`${key}[${i}]`, `muss „Bezeichnung: Text“ sein, ist ${show(item)}`);
+		});
+	else if (v !== undefined && v !== null) c.wrongType(key, "eine Zuordnung Bezeichnung: Text", v);
+	return out;
+}
+
+const HEX = /#(?:[0-9a-f]{3}|[0-9a-f]{6})\b/i;
+/** Six hex digits as the last word, without # (unquoted YAML cuts everything from „ #“ as a comment). */
+const BARE_HEX = /(?:^|\s)([0-9a-f]{6})\s*$/i;
+
+/** `staubiges Lila #9a86b8` (or `staubiges Lila 9a86b8`) → name and hex; a lone hex keeps it as name too. */
+export function parseColor(v: string): PersonaColor {
+	const m = HEX.exec(v);
+	if (m) {
+		const name = (v.slice(0, m.index) + v.slice(m.index + m[0].length)).trim();
+		return { name: name || m[0], hex: m[0].toLowerCase() };
+	}
+	const b = BARE_HEX.exec(v);
+	if (b) {
+		const hex = `#${b[1].toLowerCase()}`;
+		const name = v.slice(0, b.index).trim();
+		return { name: name || hex, hex };
+	}
+	return { name: v.trim() };
+}
+
+export function parsePersona(raw: unknown): ParsedPersona {
+	const issues: Issue[] = [];
+	const c = new Checker(issues, PERSONA_KEY);
+	if (!isObject(raw)) {
+		c.wrongType("", "ein Objekt mit name, bild, konzept …", raw);
+		return { issues };
+	}
+	c.unknownKeys(raw, PERSONA_FIELDS);
+	const name = text(c, raw, "name", true);
+	const lines: PersonaLine[] = [];
+	for (const [key, label] of LINE_FIELDS) {
+		const v = text(c, raw, key);
+		if (v) lines.push([label, v]);
+	}
+	const farben: PersonaColor[] = [];
+	const f = raw.farben;
+	if (Array.isArray(f)) {
+		f.forEach((item, i) => {
+			if (typeof item === "string" && item.trim()) farben.push(parseColor(item));
+			else c.error(`farben[${i}]`, `muss „Name #hex“ sein, ist ${show(item)}`);
+		});
+	} else if (typeof f === "string") {
+		for (const part of f.split(",")) if (part.trim()) farben.push(parseColor(part));
+	} else if (f !== undefined && f !== null) c.wrongType("farben", "eine Liste „Name #hex“", f);
+	const bild = text(c, raw, "bild");
+	const album = text(c, raw, "album");
+	const persona: Persona = {
+		name: name ?? "Persona",
+		original: text(c, raw, "original"),
+		bild: bild ? wikiValue(bild).link ?? bild : undefined,
+		konzept: text(c, raw, "konzept"),
+		kurz: text(c, raw, "kurz"),
+		lines,
+		stimme: lineMap(c, "stimme", raw.stimme),
+		farben,
+		zitat: text(c, raw, "zitat"),
+		album: album ? wikiValue(album) : undefined,
+		sunoStyle: text(c, raw, "suno-style"),
+		status: text(c, raw, "status"),
+		weitere: lineMap(c, "weitere", raw.weitere),
+	};
+	return { persona, issues };
+}
+
+/* ------------------------------------------------------------------ suno */
+
+export interface SunoBlock {
+	style?: string;
+	exclude?: string;
+	model?: string;
+	vocal?: string;
+	weirdness?: number;
+	styleInfluence?: number;
+	audioInfluence?: number;
+	title?: string;
+	/** Link target of the persona note */
+	persona?: string;
+	/** Link target of the note whose `lyrics` block counts (missing = this note) */
+	lyrics?: string;
+}
+
+export interface ParsedSuno {
+	block: SunoBlock;
+	issues: Issue[];
+}
+
+const SUNO_FIELDS = ["style", "exclude", "model", "vocal", "weirdness", "style-influence", "audio-influence", "title", "persona", "lyrics"];
+
+function percent(c: Checker, obj: Raw, key: string): number | undefined {
+	let v = obj[key];
+	if (v === undefined || v === null) return undefined;
+	if (typeof v === "string" && /^\s*\d+(\.\d+)?\s*%?\s*$/.test(v)) v = Number.parseFloat(v);
+	if (typeof v !== "number" || !Number.isFinite(v)) {
+		c.wrongType(key, "eine Zahl von 0 bis 100", v);
+		return undefined;
+	}
+	if (v < 0 || v > 100) {
+		c.error(key, `${v} liegt nicht zwischen 0 und 100`);
+		return undefined;
+	}
+	return v;
+}
+
+export function parseSuno(raw: unknown): ParsedSuno {
+	const issues: Issue[] = [];
+	const c = new Checker(issues, "");
+	const block: SunoBlock = {};
+	if (raw === null || raw === undefined) {
+		c.error("style", "Pflichtfeld fehlt: der Style-Prompt für Suno");
+		return { block, issues };
+	}
+	if (!isObject(raw)) {
+		c.wrongType("", "YAML mit style, exclude …", raw);
+		return { block, issues };
+	}
+	c.unknownKeys(raw, SUNO_FIELDS);
+	block.style = text(c, raw, "style", true);
+	block.exclude = text(c, raw, "exclude");
+	block.model = text(c, raw, "model");
+	const vocal = text(c, raw, "vocal");
+	if (vocal && !["female", "male"].includes(vocal.toLowerCase())) c.error("vocal", `${show(vocal)} ist nicht erlaubt; erlaubt: female, male`);
+	block.vocal = vocal;
+	block.weirdness = percent(c, raw, "weirdness");
+	block.styleInfluence = percent(c, raw, "style-influence");
+	block.audioInfluence = percent(c, raw, "audio-influence");
+	block.title = text(c, raw, "title");
+	const persona = text(c, raw, "persona");
+	if (persona) block.persona = wikiValue(persona).link ?? persona;
+	const lyrics = text(c, raw, "lyrics");
+	if (lyrics) block.lyrics = wikiValue(lyrics).link ?? lyrics;
+	return { block, issues };
+}
+
+export interface SunoLimits {
+	style: number;
+	exclude: number;
+	lyrics: number;
+}
+
+/**
+ * Field limits of Suno by model (from third-party guides, Suno documents none):
+ * v4.5 and newer 1,000 characters style/exclude and 5,000 lyrics, v4 and older 200 and 3,000.
+ */
+export function sunoLimits(model: string | undefined): SunoLimits {
+	const m = /(\d+(?:\.\d+)?)/.exec(model ?? "");
+	const v = m ? Number.parseFloat(m[1]) : Infinity;
+	return v < 4.5 ? { style: 200, exclude: 200, lyrics: 3000 } : { style: 1000, exclude: 1000, lyrics: 5000 };
+}
+
+/* ---------------------------------------------------------------- lyrics */
+
+/** Text and metatag pieces of one lyrics line (for highlighting the tags). */
+export interface LyricsPiece {
+	text: string;
+	tag: boolean;
+}
+
+/** Splits a text into plain text and `[…]` metatags. */
+export function lyricsPieces(s: string): LyricsPiece[] {
+	const out: LyricsPiece[] = [];
+	let at = 0;
+	for (const m of s.matchAll(/\[[^\]\n]*\]/g)) {
+		if (m.index! > at) out.push({ text: s.slice(at, m.index), tag: false });
+		out.push({ text: m[0], tag: true });
+		at = m.index! + m[0].length;
+	}
+	if (at < s.length) out.push({ text: s.slice(at), tag: false });
+	return out;
+}
+
+/**
+ * The lyrics without Suno metatags, as stanzas: every `[…]` goes (own line or inside a
+ * line), round brackets and capitals stay, the blank lines around removed tags become
+ * one stanza gap.
+ */
+export function lyricsStanzas(text: string): string[] {
+	const stanzas: string[] = [];
+	let cur: string[] = [];
+	for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+		const line = raw.replace(/\[[^\]\n]*\]/g, "").replace(/\s+$/, "").replace(/^\s+/, "");
+		if (line === "") {
+			if (cur.length) stanzas.push(cur.join("\n"));
+			cur = [];
+		} else cur.push(line.replace(/\s{2,}/g, " "));
+	}
+	if (cur.length) stanzas.push(cur.join("\n"));
+	return stanzas;
+}
+
+/** The lyrics as Suno gets them: line breaks normalised, outer blank lines removed. */
+export function lyricsForSuno(text: string): string {
+	return text.replace(/\r\n?/g, "\n").replace(/^\s*\n/, "").replace(/\s+$/, "");
+}
+
+/** Fenced code blocks of a note (``` or ~~~, at least three, closing fence at least as long). */
+export function findCodeBlocks(note: string, lang: string): string[] {
+	const out: string[] = [];
+	const lines = note.replace(/\r\n?/g, "\n").split("\n");
+	let fence: string | null = null;
+	let mine = false;
+	let buf: string[] = [];
+	for (const line of lines) {
+		if (fence === null) {
+			const m = /^\s{0,3}(`{3,}|~{3,})\s*([^\s`]*)/.exec(line);
+			if (m) {
+				fence = m[1];
+				mine = m[2] === lang;
+				buf = [];
+			}
+			continue;
+		}
+		const close = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(line);
+		if (close && close[1][0] === fence[0] && close[1].length >= fence.length) {
+			if (mine) out.push(buf.join("\n"));
+			fence = null;
+			continue;
+		}
+		if (mine) buf.push(line);
+	}
+	return out;
+}
+
+/** First `lyrics` block of a note, or undefined. */
+export function findLyrics(note: string): string | undefined {
+	return findCodeBlocks(note, "lyrics")[0];
+}

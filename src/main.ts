@@ -26,6 +26,8 @@ import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
+import { PERSONA_KEY, SONG_BLOCKS, findCodeBlocks, findLyrics, parsePersona, parseSuno } from "./model/song";
+import { PersonaRef, renderLyrics, renderSuno } from "./render/song";
 
 const HOVER_SOURCE = "axlc-homelab-views";
 
@@ -107,6 +109,11 @@ export default class HomelabViewsPlugin extends Plugin {
 		for (const kind of BLOCKS) {
 			this.registerMarkdownCodeBlockProcessor(kind, (source, el, ctx) => {
 				ctx.addChild(new HomelabBlock(this, el, kind, source, ctx.sourcePath));
+			});
+		}
+		for (const kind of SONG_BLOCKS) {
+			this.registerMarkdownCodeBlockProcessor(kind, (source, el, ctx) => {
+				ctx.addChild(new SongBlock(this, el, kind, source, ctx.sourcePath));
 			});
 		}
 
@@ -232,6 +239,11 @@ export default class HomelabViewsPlugin extends Plugin {
 			resolveName: (name) => {
 				const file = metadataCache.getFirstLinkpathDest(name, sourcePath);
 				return file && !isPrivatePath(file.path) ? noteRef(file.path) : undefined;
+			},
+			image: (link) => {
+				const file = metadataCache.getFirstLinkpathDest(link, sourcePath);
+				if (!file || isPrivatePath(file.path)) return undefined;
+				return { src: this.app.vault.getResourcePath(file), target: { path: file.path, name: file.name } };
 			},
 		};
 	}
@@ -483,5 +495,144 @@ class HomelabBlock extends MarkdownRenderChild {
 		c.querySelectorAll<HTMLElement>(".hv-table-wrap, .hv-tl-scroll").forEach((s, i) => {
 			if (scroll[i]) s.scrollLeft = scroll[i];
 		});
+	}
+}
+
+/**
+ * `suno` and `lyrics`: the Suno card reads the lyrics block of its note (or of the note in
+ * `lyrics:`), the lyrics card reads the persona from the suno block of its note. Both
+ * re-render when one of the notes they read changes, since Obsidian re-renders only the
+ * block whose own text changed.
+ */
+class SongBlock extends MarkdownRenderChild {
+	/** Folds the reader opened or closed, by data-hv-key (kept across re-renders). */
+	private folds = new Map<string, boolean>();
+	private watched = new Set<string>();
+	private run = 0;
+
+	constructor(
+		private plugin: HomelabViewsPlugin,
+		containerEl: HTMLElement,
+		private kind: (typeof SONG_BLOCKS)[number],
+		private source: string,
+		private sourcePath: string,
+	) {
+		super(containerEl);
+	}
+
+	onload() {
+		this.containerEl.addEventListener(
+			"toggle",
+			(e) => {
+				const d = e.target as HTMLDetailsElement;
+				if (d.dataset?.hvKey) this.folds.set(d.dataset.hvKey, d.open);
+			},
+			true,
+		);
+		this.registerEvent(
+			this.plugin.app.metadataCache.on("changed", (file) => {
+				if (this.watched.has(file.path)) void this.render();
+			}),
+		);
+		void this.render();
+		if (typeof ResizeObserver !== "undefined") {
+			let last = 0;
+			const ro = new ResizeObserver(() => {
+				const h = this.containerEl.offsetHeight;
+				if (!h || h === last) return;
+				last = h;
+				remeasureSection(this.plugin.app, this.containerEl);
+			});
+			ro.observe(this.containerEl);
+			this.register(() => ro.disconnect());
+		}
+	}
+
+	private async noteText(path: string): Promise<string | undefined> {
+		const file = this.plugin.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile) || isPrivatePath(path)) return undefined;
+		this.watched.add(path);
+		return this.plugin.app.vault.cachedRead(file);
+	}
+
+	/** Name and picture of the persona note a suno block links to. */
+	private personaRef(link: string | undefined): PersonaRef | undefined {
+		if (!link) return undefined;
+		const { metadataCache } = this.plugin.app;
+		const file = metadataCache.getFirstLinkpathDest(link, this.sourcePath);
+		if (!file || isPrivatePath(file.path)) return { name: link };
+		this.watched.add(file.path);
+		const parsed = parsePersona(metadataCache.getFileCache(file)?.frontmatter?.[PERSONA_KEY]);
+		const env = this.plugin.env(file.path);
+		const name = parsed.persona && parsed.persona.name !== "Persona" ? parsed.persona.name : file.basename;
+		const thumb = parsed.persona?.bild ? env.image?.(parsed.persona.bild) : undefined;
+		return { name, target: noteRef(file.path), thumb };
+	}
+
+	private async render() {
+		const run = ++this.run;
+		this.watched = new Set([this.sourcePath]);
+		const c = this.containerEl;
+		const env = this.plugin.env(this.sourcePath);
+		const title = noteRef(this.sourcePath).name;
+		const fresh = document.createElement("div");
+		try {
+			if (this.kind === "lyrics") {
+				// The persona comes from the suno block of the same note.
+				const text = await this.noteText(this.sourcePath);
+				let persona: string | undefined;
+				let songTitle = title;
+				const suno = text ? findCodeBlocks(text, "suno")[0] : undefined;
+				if (suno !== undefined) {
+					try {
+						const { block } = parseSuno(suno.trim() ? parseYaml(suno) : null);
+						persona = this.personaRef(block.persona)?.name;
+						if (block.title) songTitle = block.title;
+					} catch {
+						// An invalid suno block shows its own error; the lyrics card goes on without persona.
+					}
+				}
+				renderLyrics(fresh, this.source, songTitle, env, persona);
+			} else {
+				let raw: unknown = null;
+				try {
+					raw = this.source.trim() ? parseYaml(this.source) : null;
+				} catch (e) {
+					el(fresh, "div", { cls: "hv-root hv-notice is-error", text: `Der suno-Block ist kein gültiges YAML: ${(e as Error).message}` });
+					return this.swap(run, fresh);
+				}
+				const { block, issues } = parseSuno(raw);
+				let lyrics: { text?: string; from?: NoteRef; problem?: string } = {};
+				if (block.lyrics) {
+					const file = this.plugin.app.metadataCache.getFirstLinkpathDest(block.lyrics, this.sourcePath);
+					if (!file) lyrics = { problem: `Notiz „${block.lyrics}“ aus lyrics: nicht gefunden.` };
+					else {
+						const text = await this.noteText(file.path);
+						const found = text !== undefined ? findLyrics(text) : undefined;
+						lyrics = found !== undefined ? { text: found, from: noteRef(file.path) } : { problem: `Kein lyrics-Block in „${file.basename}“.`, from: noteRef(file.path) };
+					}
+				} else {
+					const text = await this.noteText(this.sourcePath);
+					const found = text !== undefined ? findLyrics(text) : undefined;
+					lyrics = found !== undefined ? { text: found } : { problem: "Kein lyrics-Block in dieser Notiz. Den Songtext mit Metatags als Codeblock lyrics einfügen." };
+				}
+				renderSuno(fresh, block, issues, title, lyrics, env, this.personaRef(block.persona));
+			}
+		} catch (e) {
+			console.error("[Homelab Views] rendering failed", e);
+			el(fresh, "div", { cls: "hv-root hv-notice is-error", text: `Darstellung fehlgeschlagen: ${(e as Error).message}` });
+		}
+		this.swap(run, fresh);
+	}
+
+	/** Puts the new content in place (only the latest run), with the folds as the reader left them. */
+	private swap(run: number, fresh: HTMLElement) {
+		if (run !== this.run) return;
+		fresh.querySelectorAll<HTMLDetailsElement>("details[data-hv-key]").forEach((d) => {
+			const open = this.folds.get(d.dataset.hvKey ?? "");
+			if (open !== undefined) d.open = open;
+		});
+		clear(this.containerEl);
+		this.containerEl.append(...Array.from(fresh.childNodes));
 	}
 }
