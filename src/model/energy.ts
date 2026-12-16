@@ -1,7 +1,7 @@
 /**
  * Frontmatter key `energy`, schema 1: devices of the energy system (inverters, batteries,
  * meters, wallboxes) and the gateways they are reached through
- * (vault: homelab-docs/projects/homelab-views/Frontmatter für Energiegeräte.md).
+ * (vault: homelab-docs/_agents/karten/Frontmatter für Energiegeräte.md).
  *
  * A block says what a device is and how it is read (Modbus unit, function code, ports).
  * Where it sits in the network (IP, MAC, subnet) stays in the `network-flow` block

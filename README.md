@@ -12,27 +12,28 @@ flow diagrams (`homelab-flow`), firewall rule tables (`homelab-firewall`) and el
 - **`network-flow`** – documented network state, schema 1 to 6 (vault note
   `homelab-docs/projects/network-flow/Frontmatter für den Doku-Zustand.md`)
 - **`tasks`** – scheduled work that is not a backup, schema 1, defined by this plugin (vault note
-  `homelab-docs/projects/homelab-views/Frontmatter für geplante Aufgaben.md`)
+  `homelab-docs/_agents/karten/Frontmatter für geplante Aufgaben.md`)
 - **`app`** – the profile of an app ("App-Steckbrief"), schema 1, defined by this plugin (vault note
-  `homelab-docs/projects/homelab-views/Frontmatter für App-Steckbriefe.md`)
+  `homelab-docs/_agents/karten/Frontmatter für App-Steckbriefe.md`)
 - **`energy`** – devices of the energy system (inverters, batteries, meters, wallboxes) and their
-  gateways, schema 1 (vault note `homelab-docs/projects/homelab-views/Frontmatter für Energiegeräte.md`)
+  gateways, schema 1 (vault note `homelab-docs/_agents/karten/Frontmatter für Energiegeräte.md`)
 - **`ha`** – Home Assistant configs (automations, scripts, helpers, timers, scenes, groups, blueprints,
   template entities), schema 1, with **`ha-registry`** as the basis for checking them (areas, categories
   per scope, labels; exactly one note) (vault note
-  `homelab-docs/projects/homelab-views/Frontmatter für HA-Configs.md`)
+  `homelab-docs/_agents/karten/Frontmatter für HA-Configs.md`)
 - **`monitoring`**, **`stoerung`**, **`alarmregeln`** – monitoring and alerting, schema 1, defined by this
-  plugin (vault note `homelab-docs/projects/homelab-views/Frontmatter für Monitoring.md`): the catalog of
+  plugin (vault note `homelab-docs/_agents/karten/Frontmatter für Monitoring.md`): the catalog of
   severity levels, alert rules, Gatus checks and baseline sets (`alarmregeln`, exactly one note), what
   watches each component (`monitoring`) and the cases of the trouble compendium (`stoerung`)
 - **`persona`** – the profile of a singer persona with picture (project Raptured Drum), schema 1, defined
   by this plugin, together with the code blocks `suno` and `lyrics` (vault note
-  `homelab-docs/projects/homelab-views/Frontmatter für Songs und Personas.md`); unlike the homelab keys
+  `Raptured Drum/_agents/karten/Frontmatter für Songs und Personas.md`); unlike the homelab keys
   it works in every folder of the vault
 
 Examples of every card and code block, with invented data, live in the vault under
-`homelab-docs/_beispiele/frontmatter-rendering/` (start page “Beispiele Homelab Views”: one page per
-code block, one note per card).
+`homelab-docs/_agents/karten/beispiele/` (start page “Beispiele Homelab Views”: one page per
+code block, one note per card); the general blocks (tree, flow, tables) under
+`_agents/karten/beispiele/`, persona and song under `Raptured Drum/_agents/karten/beispiele/`.
 
 All schemas are implemented strictly, including their validation: unknown fields, missing
 required fields, wrong types and invalid values are shown per block with the field path and the
@@ -688,7 +689,7 @@ npm run shots     # visual harness: renders all views with the fixtures, light a
 ```
 
 `harness/fixtures/` contains invented notes in the style of the vault's examples
-(`homelab-docs/_beispiele/frontmatter-rendering/`), among them one with deliberate schema errors. The harness page (`harness/out/index.html`) imitates Obsidian's
+(`homelab-docs/_agents/karten/beispiele/`), among them one with deliberate schema errors. The harness page (`harness/out/index.html`) imitates Obsidian's
 default theme variables, so the styles can be checked outside Obsidian. `&phone=1` imitates Obsidian on
 a phone (body classes `is-mobile is-phone`, larger UI fonts, compact note cards); the phone shots use it.
 `?view=nav` shows the Doku-Navigation with the sets in `harness/nav/`. With `HV_APP_CSS=<Obsidian's app.css>`

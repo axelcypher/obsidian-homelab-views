@@ -1,6 +1,6 @@
 /**
  * Monitoring and alerting of the homelab, schema 1, defined by this plugin
- * (vault: homelab-docs/projects/homelab-views/Frontmatter für Monitoring.md):
+ * (vault: homelab-docs/_agents/karten/Frontmatter für Monitoring.md):
  *
  * - `alarmregeln` (exactly one note, the catalog): severity levels with their way (push, mail) and repeat,
  *   all alert rules with their levels and source, the Gatus checks per group, and the baseline sets
