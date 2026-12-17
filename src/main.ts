@@ -26,8 +26,9 @@ import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
-import { PERSONA_KEY, SONG_BLOCKS, findCodeBlocks, findLyrics, parsePersona, parseSuno } from "./model/song";
-import { PersonaRef, renderLyrics, renderSuno } from "./render/song";
+import { SONG_BLOCKS, findCodeBlocks, parseSuno } from "./model/song";
+import { renderLyrics } from "./render/song";
+import { SongTexts, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
 
 const HOVER_SOURCE = "axlc-homelab-views";
 
@@ -555,20 +556,6 @@ class SongBlock extends MarkdownRenderChild {
 		return this.plugin.app.vault.cachedRead(file);
 	}
 
-	/** Name and picture of the persona note a suno block links to. */
-	private personaRef(link: string | undefined): PersonaRef | undefined {
-		if (!link) return undefined;
-		const { metadataCache } = this.plugin.app;
-		const file = metadataCache.getFirstLinkpathDest(link, this.sourcePath);
-		if (!file || isPrivatePath(file.path)) return { name: link };
-		this.watched.add(file.path);
-		const parsed = parsePersona(metadataCache.getFileCache(file)?.frontmatter?.[PERSONA_KEY]);
-		const env = this.plugin.env(file.path);
-		const name = parsed.persona && parsed.persona.name !== "Persona" ? parsed.persona.name : file.basename;
-		const thumb = parsed.persona?.bild ? env.image?.(parsed.persona.bild) : undefined;
-		return { name, target: noteRef(file.path), thumb };
-	}
-
 	private async render() {
 		const run = ++this.run;
 		this.watched = new Set([this.sourcePath]);
@@ -586,7 +573,7 @@ class SongBlock extends MarkdownRenderChild {
 				if (suno !== undefined) {
 					try {
 						const { block } = parseSuno(suno.trim() ? parseYaml(suno) : null);
-						persona = this.personaRef(block.persona)?.name;
+						persona = personaRef(this.plugin, block.persona, this.sourcePath, (p) => this.watched.add(p))?.name;
 						if (block.title) songTitle = block.title;
 					} catch {
 						// An invalid suno block shows its own error; the lyrics card goes on without persona.
@@ -594,29 +581,17 @@ class SongBlock extends MarkdownRenderChild {
 				}
 				renderLyrics(fresh, this.source, songTitle, env, persona);
 			} else {
-				let raw: unknown = null;
-				try {
-					raw = this.source.trim() ? parseYaml(this.source) : null;
-				} catch (e) {
-					el(fresh, "div", { cls: "hv-root hv-notice is-error", text: `Der suno-Block ist kein gültiges YAML: ${(e as Error).message}` });
-					return this.swap(run, fresh);
+				// Read the note with the lyrics first, then draw synchronously like the side column.
+				const texts = new Map<string, SongTexts>();
+				const lyricsPath = sunoLyricsPath(this.plugin, this.source, this.sourcePath);
+				for (const path of new Set([this.sourcePath, lyricsPath])) {
+					if (!path) continue;
+					const text = await this.noteText(path);
+					if (text !== undefined) texts.set(path, songTexts(text));
 				}
-				const { block, issues } = parseSuno(raw);
-				let lyrics: { text?: string; from?: NoteRef; problem?: string } = {};
-				if (block.lyrics) {
-					const file = this.plugin.app.metadataCache.getFirstLinkpathDest(block.lyrics, this.sourcePath);
-					if (!file) lyrics = { problem: `Notiz „${block.lyrics}“ aus lyrics: nicht gefunden.` };
-					else {
-						const text = await this.noteText(file.path);
-						const found = text !== undefined ? findLyrics(text) : undefined;
-						lyrics = found !== undefined ? { text: found, from: noteRef(file.path) } : { problem: `Kein lyrics-Block in „${file.basename}“.`, from: noteRef(file.path) };
-					}
-				} else {
-					const text = await this.noteText(this.sourcePath);
-					const found = text !== undefined ? findLyrics(text) : undefined;
-					lyrics = found !== undefined ? { text: found } : { problem: "Kein lyrics-Block in dieser Notiz. Den Songtext mit Metatags als Codeblock lyrics einfügen." };
-				}
-				renderSuno(fresh, block, issues, title, lyrics, env, this.personaRef(block.persona));
+				// Shown instead of the card while the card stands in the side column.
+				el(fresh, "div", { cls: "hv-root hv-sg-aside", text: "Suno-Prompt: rechts neben dem Text." });
+				renderSunoSource(this.plugin, fresh, this.source, this.sourcePath, (p) => texts.get(p), (p) => this.watched.add(p));
 			}
 		} catch (e) {
 			console.error("[Homelab Views] rendering failed", e);

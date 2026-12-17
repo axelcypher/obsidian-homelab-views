@@ -407,10 +407,10 @@ else if (view.startsWith("persona-")) {
 	el(md, "p", { text: "Rin sendet auf einer Frequenz, die es offiziell nicht gibt. Wer sie hört, ist schon zu nah dran. Jede Strophe ist ein Sender, den man nur nachts empfängt; der Refrain ist das Rauschen dazwischen." });
 	el(md, "h2", { text: "Bildwelt" });
 	el(md, "p", { text: "Radios, Antennen, Rückkopplung, Senderwechsel, Störgeräusche, leere Autobahnen bei Nacht." });
-} else if (view === "song" || view === "song-open") {
+} else if (view === "song" || view === "song-open" || view === "song-side") {
 	// suno and lyrics blocks of Beispiel-Song.md, as the plugin's SongBlock renders them.
 	const note = __SONGS__.find((s) => s.path === "Beispiel-Song.md")!;
-	header("Beispiel-Song", [["tags", "musik · lyrics · suno · beispiel"], ["status", "entwurf"]]);
+	const songHead = header("Beispiel-Song", [["tags", "musik · lyrics · suno · beispiel"], ["status", "entwurf"]]);
 	const md = el(sizer, "div", "markdown-rendered");
 	el(md, "p", { text: "Erfundener Beispiel-Song. Suno- und Lyrics-Karte lesen denselben lyrics-Block." });
 	const sunoSrc = findCodeBlocks(note.text, "suno")[0];
@@ -420,7 +420,19 @@ else if (view.startsWith("persona-")) {
 	const p = rec ? parsePersona(rec.frontmatter?.[PERSONA_KEY]).persona : undefined;
 	const personaRef = p ? { name: p.name, target: noteRef(rec!.path), thumb: p.bild ? env.image!(p.bild) : undefined } : undefined;
 	el(md, "h2", { text: "Suno" });
-	renderSuno(el(md, "div", "block-language-suno"), block, issues, "Beispiel-Song", { text: lyrics }, env, personaRef);
+	const inline = el(md, "div", "block-language-suno");
+	el(inline, "div", { cls: "hv-root hv-sg-aside", text: "Suno-Prompt: rechts neben dem Text." });
+	renderSuno(inline, block, issues, "Beispiel-Song", { text: lyrics }, env, personaRef);
+	if (view === "song-side") {
+		// As CardInjector does: the card in the side column, the inline block only a hint.
+		page.classList.add("hv-suno-aside");
+		const anchor = document.createElement("div");
+		anchor.className = "hv-auto-side";
+		songHead.prepend(anchor);
+		const col = el(anchor, "div", "hv-side-col");
+		col.style.left = `${anchor.getBoundingClientRect().width + 32}px`;
+		renderSuno(el(col, "div", "hv-side-suno"), block, issues, "Beispiel-Song", { text: lyrics }, env, personaRef);
+	}
 	el(md, "h2", { text: "Lyrics" });
 	renderLyrics(el(md, "div", "block-language-lyrics"), lyrics ?? "", "Beispiel-Song", env, personaRef?.name);
 	if (view === "song-open") page.querySelectorAll<HTMLDetailsElement>("details.hv-sg-lyrics").forEach((d) => (d.open = true));

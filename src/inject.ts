@@ -15,16 +15,19 @@
  * of their height is reported to the renderer; otherwise its cached header height
  * goes stale and scrolling snaps back at the point where the header is detached.
  */
-import { App, MarkdownView, Platform } from "obsidian";
+import { App, MarkdownView, Platform, TFile } from "obsidian";
 import { hasHomelabData, isPrivatePath, noteRef } from "./model/index";
 import { el } from "./render/dom";
 import { hasMainSections, hasScheduleSections, renderNoteCard } from "./render/card";
 import { PERSONA_KEY, ParsedPersona, parsePersona } from "./model/song";
 import { PersonaMode, renderPersona } from "./render/song";
 import type HomelabViewsPlugin from "./main";
+import { SongTexts, renderSunoSource, songTexts } from "./song-card";
 
 const CARD = "hv-auto-card";
 const SIDE = "hv-auto-side";
+/** On the scroller while the suno card stands in the side column (the inline block shows only a hint). */
+const SUNO_ASIDE = "hv-suno-aside";
 /** Side column width and gap to the text (as in styles.css) plus some air to the pane edge. */
 const SIDE_WIDTH = 300;
 const SIDE_GAP = 32;
@@ -93,6 +96,9 @@ export function remeasureSection(app: App, el: HTMLElement): void {
 export class CardInjector {
 	/** Notes that contain a `homelab-card` block themselves (then no automatic card). */
 	private manual = new Map<string, boolean>();
+	/** suno and lyrics blocks per note, for the suno card in the side column. */
+	private songs = new Map<string, SongTexts>();
+	private songsVersion = 0;
 	/** Open rows and folds per note (`data-hv-key`), kept across re-renders. */
 	private open = new Map<string, Set<string>>();
 	/** Last height of each card in a reading-view section, to report changes to the renderer. */
@@ -106,6 +112,15 @@ export class CardInjector {
 	noteContent(path: string, text: string): void {
 		if (isPrivatePath(path)) return;
 		this.manual.set(path, /^\s*(`{3,}|~{3,})\s*homelab-card\b/m.test(text));
+		const song = songTexts(text);
+		const had = this.songs.get(path);
+		if (song.suno === undefined && song.lyrics === undefined) {
+			if (had) this.songsVersion++;
+			this.songs.delete(path);
+		} else if (!had || had.suno !== song.suno || had.lyrics !== song.lyrics) {
+			this.songs.set(path, song);
+			this.songsVersion++;
+		}
 	}
 
 	refreshAll(): void {
@@ -122,6 +137,7 @@ export class CardInjector {
 			if (!(leaf.view instanceof MarkdownView)) return;
 			const view = leaf.view;
 			for (const root of this.roots(view)) root.querySelectorAll(`.${CARD}, .${SIDE}`).forEach((e) => e.remove());
+			view.containerEl.querySelectorAll(`.${SUNO_ASIDE}`).forEach((e) => e.classList.remove(SUNO_ASIDE));
 			const r = previewRenderer(view);
 			r?.header?.resetCompute?.();
 			r?.footer?.resetCompute?.();
@@ -202,16 +218,20 @@ export class CardInjector {
 		const personaRaw = fm?.[PERSONA_KEY];
 		const persona: ParsedPersona | undefined = file && personaRaw !== undefined && !isPrivatePath(file.path) ? parsePersona(personaRaw) : undefined;
 		const homelab = hasHomelabData(fm);
+		const suno = file && !isPrivatePath(file.path) ? this.songs.get(file.path)?.suno : undefined;
 		const want =
-			!!file && settings.autoCard && !isPrivatePath(file.path) && (homelab || !!persona?.persona) && this.manual.get(file.path) !== true;
+			!!file &&
+			settings.autoCard &&
+			!isPrivatePath(file.path) &&
+			(homelab || !!persona?.persona || suno !== undefined) &&
+			this.manual.get(file.path) !== true;
 
-		if (file && want && !this.manual.has(file.path)) {
-			// Learn once whether the note has its own homelab-card block.
+		if (file && settings.autoCard && !isPrivatePath(file.path) && !this.manual.has(file.path)) {
+			// Learn once whether the note has its own homelab-card block or a suno block.
 			const path = file.path;
 			void this.plugin.app.vault.cachedRead(file).then((text) => {
-				const before = this.manual.get(path);
 				this.noteContent(path, text);
-				if (this.manual.get(path) !== before && this.manual.get(path)) this.refresh(view);
+				if (this.manual.get(path) || this.songs.get(path)?.suno !== undefined) this.refresh(view);
 			});
 		}
 
@@ -227,14 +247,15 @@ export class CardInjector {
 
 		for (const name of ["preview", "editor"] as SlotName[]) {
 			const frame = want ? this.frame(view, name) : null;
-			const sideContent = (!!cardData && hasScheduleSections(cardData)) || !!persona?.persona;
+			const sideContent = (!!cardData && hasScheduleSections(cardData)) || !!persona?.persona || suno !== undefined;
 			const textRight = frame && sideAllowed && sideContent ? this.textRight(frame) : null;
 			const side = textRight !== null;
 			const sig = file
 				? JSON.stringify([
 						file.path,
 						store.version,
-						Math.floor(Date.now() / 60_000),
+						// Only the schedule rows change by the minute; song notes stay put.
+						homelab ? Math.floor(Date.now() / 60_000) : 0,
 						settings.displayTz,
 						position,
 						compact,
@@ -242,6 +263,8 @@ export class CardInjector {
 						fm?.backup ?? null,
 						fm?.["network-flow"] ?? null,
 						personaRaw ?? null,
+						suno ?? null,
+						suno !== undefined ? this.songsVersion : 0,
 					])
 				: "";
 
@@ -256,6 +279,7 @@ export class CardInjector {
 			const anchor = this.place(view, name, SIDE, "", side ? () => this.sideSlot(view, name) : null, sig, file?.path, (target) => {
 				const col = el(target, "div", "hv-side-col");
 				if (persona?.persona && file) this.persona(col, persona, file.path, "side");
+				if (suno !== undefined && file) this.suno(col, suno, file.path);
 				if (!index || !cardData || !hasScheduleSections(cardData)) {
 					if (!col.firstChild) col.remove();
 					return;
@@ -269,6 +293,8 @@ export class CardInjector {
 				});
 				if (!col.firstChild) col.remove();
 			});
+			// The inline suno block steps back to a hint while its card stands at the side.
+			this.frame(view, name)?.scroller.toggleClass(SUNO_ASIDE, !!anchor && suno !== undefined);
 			const col = anchor?.querySelector<HTMLElement>(":scope > .hv-side-col");
 			if (col && textRight !== null && anchor?.isConnected) {
 				const base = anchor.getBoundingClientRect();
@@ -283,6 +309,23 @@ export class CardInjector {
 		const env = this.plugin.env(path);
 		const img = parsed.persona.bild ? env.image?.(parsed.persona.bild) : undefined;
 		renderPersona(target, parsed.persona, parsed.issues, env, mode, img);
+	}
+
+	/** The suno card of the note; a linked lyrics note is read once and then redrawn. */
+	private suno(target: HTMLElement, source: string, path: string): void {
+		const box = el(target, "div", "hv-side-suno");
+		renderSunoSource(this.plugin, box, source, path, (p) => {
+			const known = this.songs.get(p);
+			if (!known && !this.manual.has(p)) {
+				const file = this.plugin.app.vault.getAbstractFileByPath(p);
+				if (file instanceof TFile && !isPrivatePath(p))
+					void this.plugin.app.vault.cachedRead(file).then((text) => {
+						this.noteContent(p, text);
+						this.refreshAll();
+					});
+			}
+			return known;
+		});
 	}
 
 	/**
