@@ -2261,3 +2261,14 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 	.hv-sg-sec, .hv-sg-knobs, .hv-sg-fold-body { padding-left: 12px; padding-right: 12px; }
 	.hv-lyr-body { padding: 12px 14px 2px; }
 }
+
+/* suno card in the side column: the inline block keeps only a hint (class on the scroller). */
+.block-language-suno > .hv-sg-aside { display: none; }
+.hv-suno-aside .block-language-suno > .hv-sg-aside {
+	display: block;
+	padding: 4px 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.hv-suno-aside .block-language-suno > :not(.hv-sg-aside) { display: none; }
+.hv-side-col > .hv-side-suno:not(:first-child) { margin-top: var(--size-4-4); }

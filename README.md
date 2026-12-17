@@ -588,6 +588,8 @@ For the song texts of the project Raptured Drum (Suno). Three cards, one lyrics 
   buttons for style and exclude, sliders as chips, character counters against Suno's limits by model
   (v4.5 and newer 1,000 / 5,000, older 200 / 3,000; Suno cuts the rest silently). Below, folded, the
   lyrics with metatags highlighted, with counter and copy button.
+  Like the persona it goes into the side column when the margin is wide enough (setting "seitlich",
+  first `suno` block of the note); the inline block then shows only a one-line hint.
 - **`lyrics`** (code block): the text exactly as it goes into Suno, metatags in `[…]` included. It is
   the only copy of the text: the Suno card of the same note reads it. The card shows it open, without
   metatags (own lines and inside lines; round brackets and capitals stay, the gaps become one stanza
