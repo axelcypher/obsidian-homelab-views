@@ -841,6 +841,72 @@ export function lyricsAnalysis(stanzas: string[]): LyricsLine[][] {
 	});
 }
 
+/** One sung line of a stanza: the text without metatags and the line as written. */
+export interface LyricsTextLine {
+	text: string;
+	raw: string;
+}
+
+/** A stanza with the metatags on their own lines before it and its section, if one is named. */
+export interface LyricsStanza {
+	/** Verse 1, Chorus, Bridge … from the first section tag before (or at the start of) the stanza */
+	section?: string;
+	/** Own-line metatags before the stanza, as written */
+	tags: string[];
+	lines: LyricsTextLine[];
+}
+
+export interface LyricsStructure {
+	stanzas: LyricsStanza[];
+	/** Own-line metatags after the last stanza ([End] …) */
+	end: string[];
+}
+
+const SECTION_WORD =
+	/^(intro|verse|strophe|pre[- ]?chorus|chorus|post[- ]?chorus|hook|refrain|bridge|breakdown|break|drop|interlude|outro|instrumental|solo|guitar solo|spoken( word)?|rap|build([- ]?up)?|end|fade( out)?|coda)\b/i;
+
+/** „Verse 1“ from „[Verse 1 - close-mic, soft]“; undefined when the tag names no section. */
+export function sectionName(tag: string): string | undefined {
+	const inner = tag.replace(/^\[|\]$/g, "").trim();
+	if (!SECTION_WORD.test(inner)) return undefined;
+	return inner.split(/\s+[-–—|]\s+|\s*[:|,(]\s*/)[0].trim() || undefined;
+}
+
+/**
+ * The lyrics in stanzas as the lyrics card shows them (same breaks as lyricsStanzas:
+ * blank lines and own-line metatags end a stanza), keeping the metatags: own-line tags
+ * go to the next stanza (after the last one to `end`), inline tags stay in `raw`.
+ */
+export function lyricsStructure(text: string): LyricsStructure {
+	const stanzas: LyricsStanza[] = [];
+	let pending: string[] = [];
+	let cur: LyricsStanza | null = null;
+	const close = () => {
+		if (cur?.lines.length) stanzas.push(cur);
+		cur = null;
+	};
+	for (const rawLine of text.replace(/\r\n?/g, "\n").split("\n")) {
+		const raw = rawLine.trim();
+		const clean = raw.replace(/\[[^\]\n]*\]/g, "").trim();
+		if (clean === "") {
+			close();
+			const tags = raw.match(/\[[^\]\n]*\]/g);
+			if (tags) pending.push(...tags);
+			continue;
+		}
+		if (!cur) {
+			cur = { tags: pending, lines: [] };
+			pending = [];
+			const lead = /^\s*(\[[^\]\n]*\])/.exec(raw);
+			const named = [...cur.tags, ...(lead ? [lead[1]] : [])].map(sectionName).find(Boolean);
+			if (named) cur.section = named;
+		}
+		cur.lines.push({ text: clean.replace(/\s{2,}/g, " "), raw });
+	}
+	close();
+	return { stanzas, end: pending };
+}
+
 /** The lyrics as Suno gets them: line breaks normalised, outer blank lines removed. */
 export function lyricsForSuno(text: string): string {
 	return text.replace(/\r\n?/g, "\n").replace(/^\s*\n/, "").replace(/\s+$/, "");

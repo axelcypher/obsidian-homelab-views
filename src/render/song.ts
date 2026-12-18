@@ -15,6 +15,7 @@ import {
 	Tracklist,
 	lyricsAnalysis,
 	lyricsForSuno,
+	lyricsStructure,
 	lyricsPieces,
 	lyricsStanzas,
 	releaseLabel,
@@ -513,9 +514,13 @@ export function renderSuno(
 /** The lyrics card: the shared text without metatags, open by default, copy without tags. */
 /** What the lyrics card shows besides the text (toggles in its head, remembered by the host). */
 export interface LyricsView {
+	gliederung: boolean;
+	metatags: boolean;
 	reim: boolean;
 	silben: boolean;
 }
+
+export const LYRICS_VIEW_OFF: LyricsView = { gliederung: false, metatags: false, reim: false, silben: false };
 
 /** Small toggle chip in a card head; does not open or close the card. */
 function toggleChip(parent: HTMLElement, label: string, title: string, on: boolean, flip: (on: boolean) => void): HTMLElement {
@@ -541,15 +546,14 @@ export function renderLyrics(
 	title: string,
 	env: RenderEnv,
 	persona?: string,
-	view: LyricsView = { reim: false, silben: false },
+	view: LyricsView = LYRICS_VIEW_OFF,
 	onView?: (view: LyricsView) => void,
 ): HTMLElement {
 	const root = el(parent, "div", "hv-root hv-note");
 	const d = el(root, "details", { cls: "hv-card hv-sg hv-lyr", attr: { "data-hv-key": "lyrics", open: "" } });
 	const state = { ...view };
 	const apply = () => {
-		d.classList.toggle("show-reim", state.reim);
-		d.classList.toggle("show-silben", state.silben);
+		for (const k of Object.keys(LYRICS_VIEW_OFF) as (keyof LyricsView)[]) d.classList.toggle(`show-${k}`, state[k]);
 	};
 	apply();
 	const s = el(d, "summary", "hv-sg-head");
@@ -564,6 +568,8 @@ export function renderLyrics(
 		apply();
 		onView?.({ ...state });
 	};
+	toggleChip(actions, "Gliederung", "Teile (Verse, Chorus, Bridge …) über den Strophen ein- oder ausblenden", state.gliederung, flip("gliederung"));
+	toggleChip(actions, "Metatags", "Metatags an ihrer Stelle im Text ein- oder ausblenden", state.metatags, flip("metatags"));
 	toggleChip(actions, "Reim", "Reimschema ein- oder ausblenden (Näherung nach der Schreibweise)", state.reim, flip("reim"));
 	toggleChip(actions, "Silben", "Silbenzahl je Zeile ein- oder ausblenden (Näherung; Begleitstimmen in Klammern zählen nicht)", state.silben, flip("silben"));
 	copyButton(actions, () => stanzas.join("\n\n"), env, "Text ohne Metatags kopieren");
@@ -571,19 +577,35 @@ export function renderLyrics(
 	const body = el(d, "div", "hv-lyr-body");
 	if (!stanzas.length) el(body, "div", { cls: "hv-empty", text: "Der lyrics-Block ist leer." });
 	const cols = el(body, "div", "hv-lyr-cols");
-	lyricsAnalysis(stanzas).forEach((lines) => {
+	const structure = lyricsStructure(text);
+	const analysis = lyricsAnalysis(structure.stanzas.map((st) => st.lines.map((l) => l.text).join("\n")));
+	const tagLine = (p: HTMLElement, tag: string) => el(p, "span", { cls: "hv-lyr-tag", text: tag });
+	structure.stanzas.forEach((st, i) => {
 		const p = el(cols, "p", "hv-lyr-stanza");
-		for (const l of lines) {
+		if (st.section) el(p, "span", { cls: "hv-lyr-section", text: st.section, attr: { "aria-hidden": "true" } });
+		for (const tag of st.tags) tagLine(p, tag);
+		st.lines.forEach((tl, j) => {
+			const l = analysis[i][j];
 			const line = el(p, "span", "hv-lyr-line");
 			el(line, "span", {
 				cls: `hv-lyr-rhyme${l.rhymed ? ` is-rhymed hv-rhyme-${(l.rhyme.charCodeAt(0) - 65) % 6}` : ""}`,
 				text: l.rhyme,
 				attr: { "aria-hidden": "true" },
 			});
-			el(line, "span", { cls: "hv-lyr-text", text: l.text });
+			const t = el(line, "span", "hv-lyr-text");
+			// The words with inline metatags kept as hidden spans (shown with the toggle).
+			for (const piece of tl.raw.split(/(\[[^\]\n]*\])/)) {
+				if (!piece) continue;
+				if (/^\[[^\]\n]*\]$/.test(piece)) el(t, "span", { cls: "hv-lyr-itag", text: piece });
+				else txt(t, piece);
+			}
 			el(line, "span", { cls: "hv-lyr-syl", text: String(l.syllables), attr: { "aria-hidden": "true" } });
-		}
+		});
 	});
+	if (structure.end.length) {
+		const p = el(cols, "p", "hv-lyr-stanza hv-lyr-end");
+		for (const tag of structure.end) tagLine(p, tag);
+	}
 	return root;
 }
 
