@@ -2,12 +2,13 @@
  * The suno card, rendered the same way inline (code block) and in the side column.
  * Synchronous: the caller hands in the song texts of the notes it already read.
  */
-import { TFile, getLinkpath, parseYaml } from "obsidian";
+import { TFile, TFolder, getLinkpath, parseYaml } from "obsidian";
 import type HomelabViewsPlugin from "./main";
 import { NoteRef, isArchivePath, isPrivatePath, noteRef } from "./model/index";
-import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, Release, TrackCandidate, albumTracks, findCodeBlocks, findLyrics, parseAlbum, parsePersona, parseSuno } from "./model/song";
+import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, Release, TrackCandidate, albumTracks, findCodeBlocks, findLyrics, parseAlbum, parsePersona, parseSuno, wikiValue } from "./model/song";
+import { SONG_KEY, SongCard, archivedVersions, parseSongCard, revisionList } from "./model/songcard";
 import { el } from "./render/dom";
-import { PersonaRef, renderSuno } from "./render/song";
+import { PersonaRef, SongCardContext, renderSuno } from "./render/song";
 
 /** The parts of a note the song cards need. */
 export interface SongTexts {
@@ -107,4 +108,78 @@ export function collectReleases(plugin: HomelabViewsPlugin): Release[] {
 		out.push({ path: file.path, name: file.basename, album, interpretPath, songs: collectAlbumTracks(plugin, file, album.titel).length });
 	}
 	return out;
+}
+
+/**
+ * Everything the song card (frontmatter songkarte) shows besides its own block: state from
+ * the note, album note, persona of the suno block, version files, and the connections in
+ * both directions (songs whose card names this one).
+ */
+export function songCardContext(plugin: HomelabViewsPlugin, file: TFile, card: SongCard, sunoSource: string | undefined): SongCardContext {
+	const { metadataCache, vault } = plugin.app;
+	const fm = metadataCache.getFileCache(file)?.frontmatter ?? {};
+	const env = plugin.env(file.path);
+	const str = (v: unknown) => (v === undefined || v === null || v === "" ? undefined : String(v));
+	const resolve = (link: string | undefined) => {
+		if (!link) return undefined;
+		const f = metadataCache.getFirstLinkpathDest(link, file.path);
+		return f && !isPrivatePath(f.path) ? noteRef(f.path) : undefined;
+	};
+	// Album: link in `album`, else the note with that albumkarte titel in this folder or above.
+	let album: SongCardContext["album"];
+	const albumText = str(fm.album);
+	if (albumText) {
+		const w = wikiValue(albumText);
+		let target = resolve(w.link);
+		for (let dir = file.parent; !target && !w.link && dir; dir = dir.parent) {
+			for (const child of dir.children) {
+				if (!(child instanceof TFile) || child.extension !== "md") continue;
+				const raw = metadataCache.getFileCache(child)?.frontmatter?.[ALBUM_KEY];
+				if (raw !== undefined && parseAlbum(raw).album?.titel === w.text) target = noteRef(child.path);
+			}
+			if (dir.isRoot()) break;
+		}
+		album = { text: w.text, target };
+	}
+	let interpret: PersonaRef | undefined;
+	if (sunoSource !== undefined)
+		try {
+			interpret = personaRef(plugin, parseSuno(sunoSource.trim() ? parseYaml(sunoSource) : null).block.persona, file.path);
+		} catch {
+			// The suno block shows its own error.
+		}
+	// Version files `<Titel> (vN).md` next to the note and in its _archive folder.
+	const near: string[] = [];
+	for (const child of file.parent?.children ?? []) {
+		if (child instanceof TFile) near.push(child.path);
+		else if (/^_archiv(e)?$/i.test(child.name)) for (const c of (child as TFolder).children) if (c instanceof TFile) near.push(c.path);
+	}
+	const revisions = revisionList(str(fm.version), card.revisionen, archivedVersions(file.basename, near)).map((r) => ({
+		...r,
+		target: r.path ? noteRef(r.path) : resolve(r.link),
+	}));
+	const out = card.verbindungen.map((conn) => ({ conn, target: resolve(conn.song.link ?? conn.song.text) }));
+	const incoming: SongCardContext["in"] = [];
+	for (const other of vault.getMarkdownFiles()) {
+		if (other.path === file.path || isPrivatePath(other.path) || isArchivePath(other.path)) continue;
+		const raw = metadataCache.getFileCache(other)?.frontmatter?.[SONG_KEY];
+		if (raw === undefined) continue;
+		const { card: oc } = parseSongCard(raw);
+		for (const c of oc?.verbindungen ?? []) {
+			const f = metadataCache.getFirstLinkpathDest(c.song.link ?? c.song.text, other.path);
+			if (f?.path === file.path) incoming.push({ from: noteRef(other.path), title: oc?.titel ?? other.basename, art: c.art, notiz: c.notiz });
+		}
+	}
+	return {
+		title: file.basename,
+		version: str(fm.version),
+		status: str(fm.status),
+		track: str(fm.track),
+		album,
+		interpret,
+		image: card.bild ? env.image?.(card.bild) : undefined,
+		revisions,
+		out,
+		in: incoming,
+	};
 }

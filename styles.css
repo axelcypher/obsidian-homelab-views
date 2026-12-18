@@ -2255,6 +2255,34 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-al-meta { flex: none; font-size: var(--font-ui-smaller); color: var(--text-faint); }
 .hv-al-empty { font-size: var(--font-ui-small); color: var(--text-faint); }
 
+/* Song profile (frontmatter songkarte): description, connections, revisions, free sections. */
+.hv-song { --hv-c: var(--color-cyan); --hv-c-rgb: var(--color-cyan-rgb); }
+.hv-song .hv-song-img { aspect-ratio: 16 / 9; object-fit: cover; }
+@container (min-width: 560px) {
+	.hv-song.is-top.no-img { display: block; }
+	.hv-song.is-top.no-img > .hv-pe-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start; }
+	.hv-song.is-top.no-img > .hv-pe-main > :is(.hv-pe-head, .hv-pe-fields, .hv-song-desc, .hv-issues) { grid-column: 1 / -1; }
+}
+.hv-song-desc { font-size: var(--font-ui-small); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hv-song-sec { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--hv-border); }
+.hv-song-sec-head { display: flex; align-items: baseline; gap: 8px; }
+.hv-root .hv-song-links, .hv-root .hv-song-revs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--font-ui-small); }
+.hv-song-link { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.hv-song-link > .hv-icon { flex: none; margin-top: 3px; color: var(--hv-ink); }
+.hv-song-link.is-in > .hv-icon { color: var(--text-faint); }
+.hv-song-link-text { min-width: 0; flex: 1; }
+.hv-song-link-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.hv-song-link-art { font-size: var(--font-ui-smaller); font-weight: 600; color: var(--hv-ink); }
+.hv-song-link-title.is-missing { text-decoration: underline dotted var(--color-red); }
+.hv-song-link-dir { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.hv-song-link-note, .hv-song-rev-note { color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: pre-wrap; }
+.hv-song-rev { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.hv-song-rev-v { flex: none; min-width: 2.2em; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); font-weight: 600; color: var(--text-muted); }
+.hv-song-rev.is-current .hv-song-rev-v { color: var(--hv-ink); }
+.hv-song-rev-text { min-width: 0; flex: 1; }
+.hv-song-rev-meta { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.hv-root .hv-song-notes { margin: 0; padding-left: 1.2em; font-size: var(--font-ui-small); }
+
 /* Suno and lyrics cards */
 .hv-sg-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 12px 14px; }
 .hv-lyr > .hv-sg-head { list-style: none; cursor: pointer; }

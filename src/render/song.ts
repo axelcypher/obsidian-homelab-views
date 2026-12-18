@@ -30,6 +30,7 @@ import {
 	annotateLyrics,
 	lineSegments,
 } from "../model/annotations";
+import { SongCard, SongConnection, SongRevision, versionLabel } from "../model/songcard";
 import { el, txt } from "./dom";
 import type { RenderEnv } from "./env";
 import { icon, issuesView } from "./common";
@@ -317,6 +318,130 @@ export function renderAlbum(
 	}
 	const wrap = el(root, "div", "hv-pe-wrap");
 	fill(el(wrap, "div", `hv-card hv-pe hv-al is-${mode}${errors ? " has-errors" : ""}`));
+	return root;
+}
+
+/* ------------------------------------------------------------- songkarte */
+
+/** What the song card shows beside its own block (from the note and the vault). */
+export interface SongCardContext {
+	title: string;
+	version?: string;
+	status?: string;
+	track?: string;
+	album?: { text: string; target?: NoteRef };
+	interpret?: PersonaRef;
+	image?: ImageRef;
+	revisions: (SongRevision & { aktuell: boolean; target?: NoteRef })[];
+	/** Connections written in this card, link resolved */
+	out: { conn: SongConnection; target?: NoteRef }[];
+	/** Songs whose card names this song */
+	in: { from: NoteRef; title: string; art?: string; notiz?: string }[];
+}
+
+/**
+ * The song profile (frontmatter songkarte), laid out like persona and album: kind and
+ * state, description, connections to other songs both ways, revisions, free rows and
+ * free sections.
+ */
+export function renderSongCard(parent: HTMLElement, card: SongCard, issues: Issue[], env: RenderEnv, mode: PersonaMode, ctx: SongCardContext): HTMLElement {
+	const root = el(parent, "div", "hv-root hv-note hv-pe-root hv-song-root");
+	const errors = issues.some((i) => i.severity === "error");
+	const name = card.titel ?? ctx.title;
+	const sec = (main: HTMLElement, label: string, count?: number) => {
+		const s = el(main, "div", "hv-song-sec");
+		const h = el(s, "div", "hv-song-sec-head");
+		el(h, "span", { cls: "hv-sg-label", text: label });
+		if (count !== undefined) el(h, "span", { cls: "hv-sg-count", text: String(count) });
+		return s;
+	};
+	const fill = (box: HTMLElement) => {
+		if (ctx.image) image(box, ctx.image, "hv-pe-img hv-song-img", name, env, "music");
+		const main = el(box, "div", "hv-pe-main");
+		const head = el(main, "div", "hv-pe-head");
+		el(head, "div", { cls: "hv-pe-name", text: name });
+		if (card.kurz) el(head, "div", { cls: "hv-pe-kurz", text: card.kurz });
+		const badges = el(head, "div", "hv-pe-badges");
+		for (const a of card.art) el(badges, "span", { cls: "hv-badge hv-pe-konzept", text: a });
+		if (ctx.version) el(badges, "span", { cls: "hv-badge", text: versionLabel(ctx.version) });
+		if (ctx.status) el(badges, "span", { cls: "hv-badge", text: ctx.status });
+		if (!badges.firstChild) badges.remove();
+		const rows: [string, (dd: HTMLElement) => void][] = [];
+		if (ctx.interpret) rows.push(["Interpret", (dd) => personaChip(dd, ctx.interpret!, env)]);
+		if (ctx.album)
+			rows.push([
+				"Album",
+				(dd) => {
+					if (ctx.album!.target) env.link(dd, ctx.album!.target, ctx.album!.text);
+					else txt(dd, ctx.album!.text);
+					if (ctx.track) txt(dd, ` · Track ${ctx.track}`);
+				},
+			]);
+		else if (ctx.track) rows.push(["Track", (dd) => txt(dd, ctx.track!)]);
+		for (const [label, value] of card.zeilen) rows.push([label, (dd) => urlOrText(dd, value)]);
+		if (rows.length) {
+			const dl = el(main, "dl", "hv-pe-fields");
+			for (const [label, f] of rows) {
+				el(dl, "dt", { text: label });
+				f(el(dl, "dd"));
+			}
+		}
+		if (card.beschreibung) el(main, "div", { cls: "hv-song-desc", text: card.beschreibung });
+		if (ctx.out.length || ctx.in.length) {
+			const s = sec(main, "Verbindungen", ctx.out.length + ctx.in.length);
+			const ul = el(s, "ul", "hv-song-links");
+			const item = (dir: "out" | "in", title: string, target: NoteRef | undefined, art?: string, notiz?: string) => {
+				const li = el(ul, "li", `hv-song-link is-${dir}`);
+				icon(li, env, dir === "out" ? "arrow-right" : "arrow-left", "hv-icon hv-icon-xs");
+				const t = el(li, "div", "hv-song-link-text");
+				const line = el(t, "div", "hv-song-link-line");
+				if (art) el(line, "span", { cls: "hv-song-link-art", text: art });
+				if (target) env.link(el(line, "span", "hv-song-link-title"), target, title);
+				else el(line, "span", { cls: "hv-song-link-title is-missing", text: title, title: "Notiz nicht gefunden" });
+				if (dir === "in") el(line, "span", { cls: "hv-song-link-dir", text: "verweist hierher" });
+				if (notiz) el(t, "div", { cls: "hv-song-link-note", text: notiz });
+			};
+			for (const o of ctx.out) item("out", o.target?.name && !o.conn.song.text ? o.target.name : o.conn.song.text, o.target, o.conn.art, o.conn.notiz);
+			for (const i of ctx.in) item("in", i.title, i.from, i.art, i.notiz);
+		}
+		if (ctx.revisions.length) {
+			const s = sec(main, "Revisionen", ctx.revisions.length);
+			const ol = el(s, "ol", "hv-song-revs");
+			for (const r of ctx.revisions) {
+				const li = el(ol, "li", `hv-song-rev${r.aktuell ? " is-current" : ""}`);
+				const v = el(li, "span", "hv-song-rev-v");
+				if (r.target && !r.aktuell) env.link(v, r.target, r.version);
+				else txt(v, r.version);
+				const t = el(li, "div", "hv-song-rev-text");
+				const meta = [r.aktuell ? "aktuell" : "", r.datum ? showDate(r.datum) : ""].filter(Boolean).join(" · ");
+				if (meta) el(t, "span", { cls: "hv-song-rev-meta", text: meta });
+				if (r.notiz) el(t, "div", { cls: "hv-song-rev-note", text: r.notiz });
+			}
+		}
+		if (card.notizen.length) {
+			const s = sec(main, "Notizen");
+			const ul = el(s, "ul", "hv-song-notes");
+			for (const n of card.notizen) el(ul, "li", { text: n });
+		}
+		for (const [title, value] of card.abschnitte) {
+			const s = sec(main, title);
+			el(s, "div", { cls: "hv-song-desc", text: value });
+		}
+		issuesView(main, issues, "songkarte", env);
+	};
+	if (mode === "row") {
+		const d = el(root, "details", { cls: `hv-card hv-pe hv-song is-row${errors ? " has-errors" : ""}`, attr: { "data-hv-key": "song" } });
+		const s = el(d, "summary", "hv-pe-row");
+		image(s, ctx.image, "hv-pe-thumb", name, env, "music");
+		const t = el(s, "div", "hv-pe-row-text");
+		el(t, "div", { cls: "hv-pe-row-name", text: name });
+		el(t, "div", { cls: "hv-pe-row-sub", text: [card.art.join(", "), ctx.version ? versionLabel(ctx.version) : "", ctx.interpret?.name].filter(Boolean).join(" · ") });
+		icon(s, env, "chevron-right", "hv-icon hv-icon-xs hv-sg-chevron");
+		fill(el(d, "div", "hv-pe-row-body"));
+		return root;
+	}
+	const wrap = el(root, "div", "hv-pe-wrap");
+	fill(el(wrap, "div", `hv-card hv-pe hv-song is-${mode}${ctx.image ? "" : " no-img"}${errors ? " has-errors" : ""}`));
 	return root;
 }
 

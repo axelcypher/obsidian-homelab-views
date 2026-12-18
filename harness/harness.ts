@@ -31,8 +31,9 @@ import { renderNavPanel, expandTo, NavState } from "../src/nav/render";
 import { parseTable, tableKind, tableOptions } from "../src/model/tables";
 import { renderTable } from "../src/render/tables";
 import { ALBUM_KEY, PERSONA_KEY, Release, albumTracks, discography, findCodeBlocks, findLyrics, parseAlbum, parseImagePrompt, parsePersona, parseSuno, parseTracklist } from "../src/model/song";
-import { renderAlbum, renderAnnotationsBlock, renderDiscography, renderImagePrompt, renderLyrics, renderPersona, renderSuno, renderTracklist } from "../src/render/song";
+import { renderSongCard, renderAlbum, renderAnnotationsBlock, renderDiscography, renderImagePrompt, renderLyrics, renderPersona, renderSuno, renderTracklist } from "../src/render/song";
 import { parseLyricsNotes } from "../src/model/annotations";
+import { archivedVersions, parseSongCard, revisionList } from "../src/model/songcard";
 
 declare const __RECORDS__: NoteRecord[];
 declare const __TREES__: { path: string; source: string }[];
@@ -129,6 +130,9 @@ const ICONS: Record<string, string> = {
 	image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
 	"list-music": '<path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/>',
 	library: '<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',
+	"arrow-right": '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+	"arrow-left": '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+	music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
 	"message-square-text": '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>',
 	"disc-3": '<circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/>',
 	"audio-waveform": '<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/>',
@@ -477,6 +481,71 @@ tracks:
 	const known = new Set(["Beispiel-Song", "Between Stations", "Night Frequency", "Dead Channel"]);
 	renderTracklist(el(md, "div", "block-language-trackliste"), list, "STATIC BLOOM", (l) => (known.has(l) ? noteRef(`${l}.md`) : undefined), issues, env);
 	el(md, "p", { text: "Spalten frei wählbar: jede weitere Angabe am Song wird eine Spalte, spalten legt Reihenfolge und Auswahl fest." });
+}
+else if (view.startsWith("songkarte-")) {
+	// songkarte-side (wide window, suno card below), songkarte-top, songkarte-row (phone, folded), songkarte-row-open.
+	const { card, issues } = parseSongCard(
+		yaml.load(`
+art: [Opener, Ballade]
+kurz: Ein Sender, den nur sie hören kann.
+beschreibung: |-
+  Der Song eröffnet das Album: leise, fast nur Stimme und Rauschen. Der Refrain kippt in den Scream,
+  das Rauschen bleibt bis in den nächsten Track stehen.
+tempo: 78 BPM
+tonart: d-Moll
+dauer: "3:42"
+verbindungen:
+  - song: "[[Between Stations]]"
+    art: Übergang
+    notiz: Rauschen läuft durch, kein Schnitt
+  - song: "[[Sign-Off]]"
+    art: Callback
+    notiz: gleiche Zeile „Is this thing on?“ am Albumende
+revisionen:
+  - version: 2
+    datum: 2026-12-17
+    notiz: Bridge gekürzt, Countdown statt Strophe
+  - version: 1
+    datum: 2026-12-10
+    notiz: erste Fassung
+notizen:
+  - Scream erst im zweiten Chorus
+  - Live-Fassung mit Akustikgitarre denkbar
+abschnitte:
+  Idee: Radio als Bild für jemanden, der nur nachts erreichbar ist.
+`),
+	);
+	const head = header("Beispiel-Song", [["tags", "musik · lyrics · suno · beispiel"], ["album", "STATIC BLOOM"], ["track", "1"], ["version", "3"], ["status", "entwurf"], ["songkarte", "{…}"]]);
+	const pRec = __RECORDS__.find((r) => r.path === "Beispiel-Persona.md");
+	const p = pRec ? parsePersona(pRec.frontmatter?.[PERSONA_KEY]).persona : undefined;
+	const interpret = p ? { name: p.name, target: noteRef(pRec!.path), thumb: p.bild ? env.image!(p.bild) : undefined } : undefined;
+	const ctx = {
+		title: "Beispiel-Song",
+		version: "3",
+		status: "entwurf",
+		track: "1",
+		album: { text: "STATIC BLOOM", target: noteRef("Beispiel-Album.md") },
+		interpret,
+		revisions: revisionList("3", card!.revisionen, archivedVersions("Beispiel-Song", ["_archive/Beispiel-Song (v2).md", "_archive/Beispiel-Song (v1).md"])).map((r) => ({ ...r, target: r.path ? noteRef(r.path) : undefined })),
+		out: card!.verbindungen.map((conn) => ({ conn, target: conn.song.link === "Sign-Off" ? noteRef("Sign-Off.md") : noteRef(`${conn.song.link}.md`) })),
+		in: [{ from: noteRef("Dead Channel.md"), title: "Dead Channel", art: "Reprise", notiz: "greift den Refrain auf" }],
+	};
+	if (card && view === "songkarte-side") {
+		const anchor = document.createElement("div");
+		anchor.className = "hv-auto-side";
+		head.prepend(anchor);
+		const col = el(anchor, "div", "hv-side-col");
+		col.style.left = `${anchor.getBoundingClientRect().width + 32}px`;
+		renderSongCard(col, card, issues, env, "side", ctx);
+	} else if (card) {
+		const host = el(head, "div", "hv-auto-card is-top");
+		renderSongCard(host, card, issues, env, view.startsWith("songkarte-row") ? "row" : "top", ctx);
+		if (view === "songkarte-row-open") page.querySelectorAll<HTMLDetailsElement>("details.hv-pe").forEach((d) => (d.open = true));
+	}
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "p", { text: "Erfundener Beispiel-Song. Der Steckbrief steht im Frontmatter unter songkarte; Album, Track, Version und Status kommen aus den Eigenschaften der Notiz." });
+	el(md, "h2", { text: "Lyrics" });
+	el(md, "p", { text: "(lyrics- und suno-Block)" });
 }
 else if (view.startsWith("album-")) {
 	// album-side (wide window), album-top, album-row (phone, folded), album-row-open.

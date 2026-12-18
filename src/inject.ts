@@ -20,9 +20,10 @@ import { hasHomelabData, isPrivatePath, noteRef } from "./model/index";
 import { el } from "./render/dom";
 import { hasMainSections, hasScheduleSections, renderNoteCard } from "./render/card";
 import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, ParsedAlbum, ParsedPersona, findCodeBlocks, parseAlbum, parsePersona } from "./model/song";
-import { PersonaMode, renderAlbum, renderPersona } from "./render/song";
+import { PersonaMode, renderAlbum, renderPersona, renderSongCard } from "./render/song";
+import { SONG_KEY, parseSongCard } from "./model/songcard";
 import type HomelabViewsPlugin from "./main";
-import { SongTexts, collectAlbumTracks, personaRef, renderSunoSource, songTexts } from "./song-card";
+import { SongTexts, collectAlbumTracks, personaRef, renderSunoSource, songCardContext, songTexts } from "./song-card";
 
 const CARD = "hv-auto-card";
 const SIDE = "hv-auto-side";
@@ -231,11 +232,15 @@ export class CardInjector {
 		const tracks = file && album?.album ? collectAlbumTracks(this.plugin, file, album.album.titel) : [];
 		const homelab = hasHomelabData(fm);
 		const suno = file && !isPrivatePath(file.path) ? this.songs.get(file.path)?.suno : undefined;
+		// The song profile with revisions and connections read from the vault.
+		const songRaw = fm?.[SONG_KEY];
+		const song = file && songRaw !== undefined && !isPrivatePath(file.path) ? parseSongCard(songRaw) : undefined;
+		const songCtx = file && song?.card ? songCardContext(this.plugin, file, song.card, suno) : undefined;
 		const want =
 			!!file &&
 			settings.autoCard &&
 			!isPrivatePath(file.path) &&
-			(homelab || !!persona?.persona || !!album?.album || suno !== undefined) &&
+			(homelab || !!persona?.persona || !!album?.album || !!song?.card || suno !== undefined) &&
 			this.manual.get(file.path) !== true;
 
 		if (file && settings.autoCard && !isPrivatePath(file.path) && !this.manual.has(file.path)) {
@@ -259,7 +264,7 @@ export class CardInjector {
 
 		for (const name of ["preview", "editor"] as SlotName[]) {
 			const frame = want ? this.frame(view, name) : null;
-			const sideContent = (!!cardData && hasScheduleSections(cardData)) || !!persona?.persona || !!album?.album || suno !== undefined;
+			const sideContent = (!!cardData && hasScheduleSections(cardData)) || !!persona?.persona || !!album?.album || !!song?.card || suno !== undefined;
 			const textRight = frame && sideAllowed && sideContent ? this.textRight(frame) : null;
 			const side = textRight !== null;
 			const sig = file
@@ -277,6 +282,8 @@ export class CardInjector {
 						personaRaw ?? null,
 						albumRaw ?? null,
 						tracks,
+						songRaw ?? null,
+						songCtx ? { ...songCtx, interpret: songCtx.interpret?.name, image: songCtx.image?.src } : null,
 						this.tracklists.has(file.path),
 						suno ?? null,
 						suno !== undefined ? this.songsVersion : 0,
@@ -284,10 +291,11 @@ export class CardInjector {
 				: "";
 
 			// Card on top (or bottom): without backups and tasks while they sit in the side column.
-			const showCard = (!!cardData && (!side || hasMainSections(cardData))) || ((!!persona?.persona || !!album?.album) && !side);
+			const showCard = (!!cardData && (!side || hasMainSections(cardData))) || ((!!persona?.persona || !!album?.album || !!song?.card) && !side);
 			this.place(view, name, CARD, bottom ? "is-bottom" : "is-top", showCard ? () => this.slot(view, name, bottom) : null, sig, file?.path, (target) => {
 				if (persona?.persona && !side && file) this.persona(target, persona, file.path, Platform.isPhone ? "row" : "top");
 				if (album?.album && !side && file) this.album(target, album, tracks, file.path, Platform.isPhone ? "row" : "top");
+				if (song?.card && songCtx && !side && file) renderSongCard(target, song.card, song.issues, this.plugin.env(file.path), Platform.isPhone ? "row" : "top", songCtx);
 				if (index && cardData) renderNoteCard(target, cardData, index, this.plugin.env(cardData.note.path), side ? { backup: false, tasks: false } : { compact });
 			});
 
@@ -296,6 +304,7 @@ export class CardInjector {
 				const col = el(target, "div", "hv-side-col");
 				if (persona?.persona && file) this.persona(col, persona, file.path, "side");
 				if (album?.album && file) this.album(col, album, tracks, file.path, "side");
+				if (song?.card && songCtx && file) renderSongCard(col, song.card, song.issues, this.plugin.env(file.path), "side", songCtx);
 				if (suno !== undefined && file) this.suno(col, suno, file.path);
 				if (!index || !cardData || !hasScheduleSections(cardData)) {
 					if (!col.firstChild) col.remove();
