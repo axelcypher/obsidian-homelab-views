@@ -41,6 +41,7 @@ const ICON_FALLBACK: Record<string, string> = {
 	"circle-help": "help-circle",
 	"circle-check": "check-circle",
 	"columns-3": "columns",
+	"disc-3": "disc",
 };
 
 export const BLOCKS = [

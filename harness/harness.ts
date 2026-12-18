@@ -30,8 +30,8 @@ import { parseNav, sortSets } from "../src/nav/model";
 import { renderNavPanel, expandTo, NavState } from "../src/nav/render";
 import { parseTable, tableKind, tableOptions } from "../src/model/tables";
 import { renderTable } from "../src/render/tables";
-import { PERSONA_KEY, findCodeBlocks, findLyrics, parsePersona, parseSuno } from "../src/model/song";
-import { renderLyrics, renderPersona, renderSuno } from "../src/render/song";
+import { ALBUM_KEY, PERSONA_KEY, albumTracks, findCodeBlocks, findLyrics, parseAlbum, parsePersona, parseSuno } from "../src/model/song";
+import { renderAlbum, renderLyrics, renderPersona, renderSuno } from "../src/render/song";
 
 declare const __RECORDS__: NoteRecord[];
 declare const __TREES__: { path: string; source: string }[];
@@ -125,6 +125,8 @@ const ICONS: Record<string, string> = {
 	group: '<path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/>',
 	"drafting-compass": '<path d="m12.99 6.74 1.93 3.44"/><path d="M19.136 12a10 10 0 0 1-14.271 0"/><path d="m21 21-2.16-3.84"/><path d="m3 21 8.02-14.26"/><circle cx="12" cy="5" r="2"/>',
 	braces: '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
+	"list-music": '<path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/>',
+	"disc-3": '<circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/>',
 	"audio-waveform": '<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/>',
 	"mic-vocal": '<path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2-2.072-.356-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/>',
 	"align-left": '<path d="M15 12H3"/><path d="M17 18H3"/><path d="M21 6H3"/>',
@@ -382,6 +384,47 @@ else if (view === "nav") {
 	expandTo(sets[0], "k3s-Update von Hand", state, (l) => resolve(l.target));
 	const draw = () => renderNavPanel(content, { sets, activePath: "authentik" }, state, navEnv, () => {});
 	draw();
+}
+else if (view.startsWith("album-")) {
+	// album-side (wide window), album-top, album-row (phone, folded), album-row-open.
+	const rec = __RECORDS__.find((r) => r.path === "Beispiel-Album.md")!;
+	const { album, issues } = parseAlbum(rec.frontmatter?.[ALBUM_KEY]);
+	const head = header("_Album STATIC BLOOM", [["tags", "musik · album · beispiel"], ["albumkarte", "{…}"], ["status", "entwurf"]]);
+	const cover = album?.cover ? env.image!(album.cover) : undefined;
+	const pRec = __RECORDS__.find((r) => r.path === "Beispiel-Persona.md");
+	const p = pRec ? parsePersona(pRec.frontmatter?.[PERSONA_KEY]).persona : undefined;
+	const interpret = p ? { name: p.name, target: noteRef(pRec!.path), thumb: p.bild ? env.image!(p.bild) : undefined } : undefined;
+	// As CardInjector does with the notes next to the album note (invented songs).
+	const song = (name: string, fm: Record<string, unknown>) => ({ path: `${name}.md`, name, album: "STATIC BLOOM", ...fm });
+	const tracks = albumTracks(
+		album?.titel ?? "",
+		"_Album STATIC BLOOM",
+		[
+			song("Beispiel-Song", { version: 2 }),
+			song("Between Stations", { version: 1 }),
+			song("Night Frequency", { version: 3, status: "fertig" }),
+			song("Night Frequency (v2)", { status: "ersetzt" }),
+			song("Dead Channel", { version: 1 }),
+			song("Sign-Off", { version: 1 }),
+		],
+		["Between Stations", "Beispiel-Song", "Night Frequency", "Dead Channel", "Sign-Off"],
+	);
+	if (album && view === "album-side") {
+		const anchor = document.createElement("div");
+		anchor.className = "hv-auto-side";
+		head.prepend(anchor);
+		const col = el(anchor, "div", "hv-side-col");
+		col.style.left = `${anchor.getBoundingClientRect().width + 32}px`;
+		renderAlbum(col, album, issues, env, "side", tracks, cover, interpret);
+	} else if (album) {
+		const host = el(head, "div", "hv-auto-card is-top");
+		renderAlbum(host, album, issues, env, view.startsWith("album-row") ? "row" : "top", tracks, cover, interpret);
+		if (view === "album-row-open") page.querySelectorAll<HTMLDetailsElement>("details.hv-pe").forEach((d) => (d.open = true));
+	}
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "p", { text: "Erfundenes Beispiel-Album. Die Albumkarte steht im Frontmatter unter albumkarte, die Trackliste kommt aus den Songnotizen im selben Ordner." });
+	el(md, "h2", { text: "Trackliste und Bogen" });
+	el(md, "p", { text: "Hier bleibt die ausführliche Tabelle mit Akten, Rollen im Bogen und Hörfassungen, wie sie die Albumnotizen heute haben." });
 }
 else if (view.startsWith("persona-")) {
 	// persona-side (wide window), persona-top, persona-row (phone, folded), persona-row-open.

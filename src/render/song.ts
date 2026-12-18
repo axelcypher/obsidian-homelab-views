@@ -3,8 +3,8 @@
  * Suno card (code block `suno`) and the lyrics card (code block `lyrics`).
  */
 import type { Issue } from "../model/check";
-import type { NoteRef } from "../model/index";
-import { Persona, SunoBlock, lyricsForSuno, lyricsPieces, lyricsStanzas, sunoLimits } from "../model/song";
+import { NoteRef, noteRef } from "../model/index";
+import { Album, AlbumTrack, Persona, PersonaColor, SunoBlock, lyricsForSuno, lyricsPieces, lyricsStanzas, sunoLimits } from "../model/song";
 import { el, txt } from "./dom";
 import type { RenderEnv } from "./env";
 import { icon, issuesView } from "./common";
@@ -62,10 +62,10 @@ function copyBox(parent: HTMLElement, value: string, env: RenderEnv, label: stri
 	return box;
 }
 
-function image(parent: HTMLElement, img: ImageRef | undefined, cls: string, alt: string, env: RenderEnv): HTMLElement {
+function image(parent: HTMLElement, img: ImageRef | undefined, cls: string, alt: string, env: RenderEnv, placeholder = "user-round"): HTMLElement {
 	if (!img) {
 		const ph = el(parent, "div", `${cls} is-missing`);
-		icon(ph, env, "user-round", "hv-icon");
+		icon(ph, env, placeholder, "hv-icon");
 		return ph;
 	}
 	const i = el(parent, "img", { cls, attr: { src: img.src, alt, loading: "lazy" } });
@@ -174,6 +174,120 @@ export function renderPersona(
 	}
 	const wrap = el(root, "div", "hv-pe-wrap");
 	fill(el(wrap, "div", `hv-card hv-pe is-${mode}${errors ? " has-errors" : ""}`));
+	return root;
+}
+
+/* ----------------------------------------------------------------- album */
+
+function swatches(parent: HTMLElement, farben: PersonaColor[]): void {
+	const sw = el(parent, "div", "hv-pe-swatches");
+	for (const f of farben) {
+		if (f.hex) {
+			const s = el(sw, "span", { cls: "hv-pe-swatch", title: f.name === f.hex ? f.hex : `${f.name} ${f.hex}`, attr: { "aria-label": f.name } });
+			s.style.background = f.hex;
+		} else el(sw, "span", { cls: "hv-pe-swatch-text", text: f.name });
+	}
+}
+
+/** `https://…` as a link, anything else as text. */
+function urlOrText(parent: HTMLElement, value: string): void {
+	if (/^https?:\/\/\S+$/.test(value)) {
+		let host = value;
+		try {
+			host = new URL(value).hostname.replace(/^www\./, "");
+		} catch {
+			// keep the URL as label
+		}
+		el(parent, "a", { cls: "external-link", text: host, attr: { href: value, target: "_blank", rel: "noopener" } });
+	} else txt(parent, value);
+}
+
+function albumTrackList(parent: HTMLElement, tracks: AlbumTrack[], env: RenderEnv): void {
+	const d = el(parent, "details", { cls: "hv-sg-fold hv-al-tracks", attr: { "data-hv-key": "album-tracks", open: "" } });
+	const s = el(d, "summary", "hv-sg-fold-sum");
+	icon(s, env, "list-music", "hv-icon hv-icon-xs");
+	el(s, "span", { cls: "hv-sg-fold-title", text: "Trackliste" });
+	el(s, "span", { cls: "hv-sg-count", text: tracks.length === 1 ? "1 Song" : `${tracks.length} Songs` });
+	icon(s, env, "chevron-right", "hv-icon hv-icon-xs hv-sg-chevron");
+	const body = el(d, "div", "hv-sg-fold-body");
+	if (!tracks.length) {
+		el(body, "div", { cls: "hv-al-empty", text: "Keine Songnotiz mit diesem Album im Ordner." });
+		return;
+	}
+	const ol = el(body, "ol", "hv-al-list");
+	for (const tr of tracks) {
+		const li = el(ol, "li", "hv-al-track");
+		el(li, "span", { cls: "hv-al-nr", text: String(tr.nr).padStart(2, "0") });
+		env.link(el(li, "span", "hv-al-title"), noteRef(tr.path), tr.title);
+		const meta = [tr.version, tr.status && tr.status !== "entwurf" ? tr.status : undefined].filter(Boolean).join(" · ");
+		if (meta) el(li, "span", { cls: "hv-al-meta", text: meta });
+	}
+}
+
+/**
+ * The album profile, laid out like the persona: cover, title, performer, fields and
+ * the track list read from the song notes next to the album note.
+ */
+export function renderAlbum(
+	parent: HTMLElement,
+	a: Album,
+	issues: Issue[],
+	env: RenderEnv,
+	mode: PersonaMode,
+	tracks: AlbumTrack[],
+	cover?: ImageRef,
+	interpret?: PersonaRef,
+): HTMLElement {
+	const root = el(parent, "div", "hv-root hv-note hv-pe-root hv-al-root");
+	const errors = issues.some((i) => i.severity === "error");
+	const performer = interpret?.name ?? a.interpret?.text;
+	const fill = (card: HTMLElement) => {
+		image(card, cover, "hv-pe-img hv-al-cover", a.titel, env, "disc-3");
+		const body = el(card, "div", "hv-pe-body");
+		const main = el(body, "div", "hv-pe-main");
+		const head = el(main, "div", "hv-pe-head");
+		el(head, "div", { cls: "hv-pe-name", text: a.titel });
+		if (a.kurz) el(head, "div", { cls: "hv-pe-kurz", text: a.kurz });
+		const badges = el(head, "div", "hv-pe-badges");
+		el(badges, "span", { cls: "hv-badge hv-pe-konzept", text: "Album" });
+		if (a.konzept) el(badges, "span", { cls: "hv-badge", text: a.konzept });
+		if (a.status) el(badges, "span", { cls: "hv-badge", text: a.status });
+		const rows: [string, (dd: HTMLElement) => void][] = [];
+		if (interpret || a.interpret)
+			rows.push([
+				"Interpret",
+				(dd) => {
+					if (interpret) personaChip(dd, interpret, env);
+					else txt(dd, a.interpret!.text);
+				},
+			]);
+		if (a.farben.length) rows.push(["Farben", (dd) => swatches(dd, a.farben)]);
+		for (const [label, value] of a.links) rows.push([label, (dd) => urlOrText(dd, value)]);
+		for (const [label, value] of a.weitere) rows.push([label, (dd) => txt(dd, value)]);
+		if (rows.length) {
+			const dl = el(main, "dl", "hv-pe-fields");
+			for (const [label, f] of rows) {
+				el(dl, "dt", { text: label });
+				f(el(dl, "dd"));
+			}
+		}
+		if (a.zitat) el(main, "blockquote", { cls: "hv-pe-quote", text: a.zitat });
+		issuesView(main, issues, "albumkarte", env);
+		albumTrackList(body, tracks, env);
+	};
+	if (mode === "row") {
+		const d = el(root, "details", { cls: `hv-card hv-pe hv-al is-row${errors ? " has-errors" : ""}`, attr: { "data-hv-key": "album" } });
+		const s = el(d, "summary", "hv-pe-row");
+		image(s, cover, "hv-pe-thumb", a.titel, env, "disc-3");
+		const t = el(s, "div", "hv-pe-row-text");
+		el(t, "div", { cls: "hv-pe-row-name", text: a.titel });
+		el(t, "div", { cls: "hv-pe-row-sub", text: ["Album", performer, `${tracks.length} Songs`].filter(Boolean).join(" · ") });
+		icon(s, env, "chevron-right", "hv-icon hv-icon-xs hv-sg-chevron");
+		fill(el(d, "div", "hv-pe-row-body"));
+		return root;
+	}
+	const wrap = el(root, "div", "hv-pe-wrap");
+	fill(el(wrap, "div", `hv-card hv-pe hv-al is-${mode}${errors ? " has-errors" : ""}`));
 	return root;
 }
 
