@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { core, y } from "./helpers.mjs";
 
-const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics } = core;
+const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock } = core;
 
 describe("persona", () => {
 	test("reads the profile with image, voice, colours and album link", () => {
@@ -127,5 +127,15 @@ Sweet dreams.
 		assert.deepEqual(findCodeBlocks(note, "suno"), ["style: x"]);
 		assert.equal(findLyrics(note), "[Verse]\n```\nla");
 		assert.equal(findLyrics("```text\nx\n```"), undefined);
+	});
+});
+
+describe("sameBlock", () => {
+	test("matches the first suno block regardless of line endings and trailing newline", () => {
+		const note = "```suno\nstyle: a\n```\n\n```suno\nstyle: b\n```\n";
+		const [first, second] = findCodeBlocks(note, "suno");
+		assert.equal(sameBlock(first, "style: a\n"), true);
+		assert.equal(sameBlock(first, "style: a\r\n"), true);
+		assert.equal(sameBlock(first, second), false);
 	});
 });

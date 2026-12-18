@@ -2270,5 +2270,5 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
 }
-.hv-suno-aside .block-language-suno > :not(.hv-sg-aside) { display: none; }
+.hv-suno-aside .block-language-suno.hv-sg-first > :not(.hv-sg-aside) { display: none; }
 .hv-side-col > .hv-side-suno:not(:first-child) { margin-top: var(--size-4-4); }

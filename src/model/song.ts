@@ -297,6 +297,12 @@ export function lyricsForSuno(text: string): string {
 }
 
 /** Fenced code blocks of a note (``` or ~~~, at least three, closing fence at least as long). */
+/** Same code block content, ignoring line endings and trailing whitespace. */
+export function sameBlock(a: string, b: string): boolean {
+	const norm = (s: string) => s.replace(/\r\n?/g, "\n").trimEnd();
+	return norm(a) === norm(b);
+}
+
 export function findCodeBlocks(note: string, lang: string): string[] {
 	const out: string[] = [];
 	const lines = note.replace(/\r\n?/g, "\n").split("\n");

@@ -26,7 +26,7 @@ import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
-import { SONG_BLOCKS, findCodeBlocks, parseSuno } from "./model/song";
+import { SONG_BLOCKS, findCodeBlocks, parseSuno, sameBlock } from "./model/song";
 import { renderLyrics } from "./render/song";
 import { SongTexts, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
 
@@ -505,6 +505,9 @@ class HomelabBlock extends MarkdownRenderChild {
  * re-render when one of the notes they read changes, since Obsidian re-renders only the
  * block whose own text changed.
  */
+/** Class on the first suno block of a note: only that one is replaced by the side column. */
+const SUNO_FIRST = "hv-sg-first";
+
 class SongBlock extends MarkdownRenderChild {
 	/** Folds the reader opened or closed, by data-hv-key (kept across re-renders). */
 	private folds = new Map<string, boolean>();
@@ -589,8 +592,12 @@ class SongBlock extends MarkdownRenderChild {
 					const text = await this.noteText(path);
 					if (text !== undefined) texts.set(path, songTexts(text));
 				}
+				// Only the note's first suno block moves to the side column; later ones stay in the text.
+				const first = texts.get(this.sourcePath)?.suno;
+				const isFirst = first !== undefined && sameBlock(first, this.source);
+				this.containerEl.classList.toggle(SUNO_FIRST, isFirst);
 				// Shown instead of the card while the card stands in the side column.
-				el(fresh, "div", { cls: "hv-root hv-sg-aside", text: "Suno-Prompt: rechts neben dem Text." });
+				if (isFirst) el(fresh, "div", { cls: "hv-root hv-sg-aside", text: "Suno-Prompt: rechts neben dem Text." });
 				renderSunoSource(this.plugin, fresh, this.source, this.sourcePath, (p) => texts.get(p), (p) => this.watched.add(p));
 			}
 		} catch (e) {
