@@ -5,10 +5,23 @@
 import { TFile, TFolder, getLinkpath, parseYaml } from "obsidian";
 import type HomelabViewsPlugin from "./main";
 import { NoteRef, isArchivePath, isPrivatePath, noteRef } from "./model/index";
-import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, Release, TrackCandidate, albumTracks, findCodeBlocks, findLyrics, parseAlbum, parsePersona, parseSuno, wikiValue } from "./model/song";
+import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, Release, TrackCandidate, albumTracks, findCodeBlocks, findLyrics, parseAlbum, parsePersona, parseSuno, sameBlock, wikiValue } from "./model/song";
 import { SONG_KEY, SongCard, archivedVersions, parseSongCard, revisionList } from "./model/songcard";
 import { el } from "./render/dom";
-import { PersonaRef, SongCardContext, renderSuno } from "./render/song";
+import { splitLyricsBlock } from "./model/lyricsblock";
+import { LyricsView, PersonaRef, PromptNotes, SongCardContext, renderSuno } from "./render/song";
+import { parseLyricsNotes } from "./model/annotations";
+import { lyricsEditor } from "./lyrics-edit";
+
+const PROMPT_VIEW_KEY = "homelab-views:prompt-view";
+function promptView(): Partial<LyricsView> {
+	try {
+		const v = JSON.parse(window.localStorage.getItem(PROMPT_VIEW_KEY) ?? "{}") as Partial<LyricsView>;
+		return { anmerkungen: v.anmerkungen === true };
+	} catch {
+		return {};
+	}
+}
 
 /** The parts of a note the song cards need. */
 export interface SongTexts {
@@ -19,7 +32,8 @@ export interface SongTexts {
 }
 
 export function songTexts(note: string): SongTexts {
-	return { suno: findCodeBlocks(note, "suno")[0], lyrics: findLyrics(note) };
+	const lyrics = findLyrics(note);
+	return { suno: findCodeBlocks(note, "suno")[0], lyrics: lyrics === undefined ? undefined : splitLyricsBlock(lyrics).text };
 }
 
 /** Path of the note whose lyrics a suno block uses (its own, or the one in `lyrics:`), null when the link is broken. */
@@ -64,8 +78,29 @@ export function renderSunoSource(
 		return;
 	}
 	const { block, issues } = parseSuno(raw);
-	let lyrics: { text?: string; from?: NoteRef; problem?: string } = {};
-	if (block.lyrics) {
+	let lyrics: { text?: string; from?: NoteRef; problem?: string; own?: boolean } = {};
+	let prompt: PromptNotes | undefined;
+	if (block.text) {
+		// Since 1.28.0 the prompt is the suno block's own text, with its own comments and suggestions.
+		lyrics = { text: block.text, own: true };
+		const own = textsOf(sourcePath)?.suno;
+		const first = own !== undefined && sameBlock(own, source);
+		const anm = raw && typeof raw === "object" ? (raw as Record<string, unknown>).anmerkungen : undefined;
+		const { notes, issues: noteIssues } = parseLyricsNotes(anm !== undefined ? { anmerkungen: anm } : null);
+		prompt = {
+			notes,
+			issues: noteIssues,
+			edit: first ? lyricsEditor(plugin.app, sourcePath, block.text, { kind: "prompt" }) : undefined,
+			view: promptView(),
+			onView: (v) => {
+				try {
+					window.localStorage.setItem(PROMPT_VIEW_KEY, JSON.stringify({ anmerkungen: v.anmerkungen }));
+				} catch {
+					// Storage unavailable: the choice only holds until the next redraw.
+				}
+			},
+		};
+	} else if (block.lyrics) {
 		const file = plugin.app.metadataCache.getFirstLinkpathDest(block.lyrics, sourcePath);
 		if (!file || isPrivatePath(file.path)) lyrics = { problem: `Notiz „${block.lyrics}“ aus lyrics: nicht gefunden.` };
 		else {
@@ -77,7 +112,16 @@ export function renderSunoSource(
 		const found = textsOf(sourcePath)?.lyrics;
 		lyrics = found !== undefined ? { text: found } : { problem: "Kein lyrics-Block in dieser Notiz. Den Songtext mit Metatags als Codeblock lyrics einfügen." };
 	}
-	renderSuno(target, block, issues, noteRef(sourcePath).name, lyrics, plugin.env(sourcePath), personaRef(plugin, block.persona, sourcePath, watch));
+	let referenz: { target?: NoteRef; url?: string } | undefined;
+	if (block.referenz) {
+		if (/^https?:\/\//i.test(block.referenz)) referenz = { url: block.referenz };
+		else {
+			const link = wikiValue(block.referenz).link ?? block.referenz;
+			const f = plugin.app.metadataCache.getFirstLinkpathDest(link, sourcePath);
+			referenz = f && !isPrivatePath(f.path) ? { target: noteRef(f.path) } : {};
+		}
+	}
+	renderSuno(target, block, issues, noteRef(sourcePath).name, lyrics, plugin.env(sourcePath), personaRef(plugin, block.persona, sourcePath, watch), prompt, referenz);
 }
 
 /** Songs in the album note's folder whose `album` names it, in track order. */

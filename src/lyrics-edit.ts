@@ -6,10 +6,12 @@
 import { App, Modal, Notice, TFile, parseYaml, stringifyYaml } from "obsidian";
 import {
 	DEVICE_KINDS,
+	EMPTY_NOTES,
 	LyricsNotes,
 	SOUND_KINDS,
 	acceptSuggestion,
 	addSound,
+	codeBlockRanges,
 	lyricsNotesData,
 	newAnnotation,
 	parseLyricsNotes,
@@ -24,8 +26,11 @@ import {
 	updateAnnotation,
 	updateSound,
 } from "./model/annotations";
-import { findCodeBlocks, findLyrics, lineStress, lyricsStructure, stressPattern } from "./model/song";
-import type { LyricsEdit } from "./render/song";
+import { findCodeBlocks, lineStress, lyricsStructure, stressPattern } from "./model/song";
+import { LyricsData, joinLyricsBlock, lrcToLyrics, lyricsDataValues, lyricsToLrc, parseLyricsData, replaceTopKey, setLineTime, splitLyricsBlock, stripMetatags, stripTimes } from "./model/lyricsblock";
+import { isPrivatePath } from "./model/index";
+import type { Issue } from "./model/check";
+import type { LyricsActions, LyricsEdit } from "./render/song";
 
 interface Field {
 	key: string;
@@ -129,59 +134,137 @@ function today(): string {
 
 type Change = (notes: LyricsNotes, lyrics: string) => { notes: LyricsNotes; lyrics?: string } | { error: string };
 
-/** Reads the notes of a song note's annotationen block (undefined when it is not valid YAML). */
-export function readLyricsNotes(note: string): { notes: LyricsNotes; issues: ReturnType<typeof parseLyricsNotes>["issues"] } {
+/** Where the card's text and notes live: the n-th lyrics block (sung version) or the suno block's prompt. */
+export type EditTarget = { kind: "lyrics"; block: number } | { kind: "prompt" };
+export const FIRST_LYRICS: EditTarget = { kind: "lyrics", block: 0 };
+
+/** Notes of a song note's old annotationen block (before 1.28.0 they stood apart). */
+function oldNotes(note: string): { notes: LyricsNotes; issues: Issue[]; present: boolean } {
 	const block = findCodeBlocks(note, "annotationen")[0];
-	if (block === undefined || !block.trim()) return parseLyricsNotes(null);
+	if (block === undefined) return { ...parseLyricsNotes(null), present: false };
+	if (!block.trim()) return { ...parseLyricsNotes(null), present: true };
 	try {
-		return parseLyricsNotes(parseYaml(block));
+		return { ...parseLyricsNotes(parseYaml(block)), present: true };
 	} catch (e) {
-		return {
-			notes: parseLyricsNotes(null).notes,
-			issues: [{ field: "annotationen", message: `Kein gültiges YAML: ${(e as Error).message}`, severity: "error" }],
-		};
+		return { notes: parseLyricsNotes(null).notes, issues: [{ field: "annotationen", message: `Kein gültiges YAML: ${(e as Error).message}`, severity: "error" }], present: true };
 	}
 }
 
-/** Applies one change to the note in a single write (annotationen block, lyrics block). */
-async function change(app: App, path: string, run: Change) {
+/** Text, notes and data of a target as the note has them now; a string is an error. */
+export interface TargetDoc {
+	text: string;
+	notes: LyricsNotes;
+	issues: Issue[];
+	/** Lyrics target: take and audio of the data part */
+	data: LyricsData;
+	/** Lyrics target: the notes still come from the old annotationen block */
+	fromOld: boolean;
+	/** Prompt target: the suno block source */
+	suno?: string;
+}
+
+export function readTarget(note: string, target: EditTarget): TargetDoc | string {
+	if (target.kind === "prompt") {
+		const suno = findCodeBlocks(note, "suno")[0];
+		if (suno === undefined) return "Kein suno-Block in der Notiz.";
+		let raw: unknown;
+		try {
+			raw = suno.trim() ? parseYaml(suno) : null;
+		} catch {
+			return "Der suno-Block ist kein gültiges YAML; bitte zuerst dort korrigieren.";
+		}
+		const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+		if (typeof r.text !== "string" || !r.text.trim()) return "Der suno-Block hat noch keinen eigenen text:.";
+		const { notes, issues } = parseLyricsNotes(r.anmerkungen !== undefined ? { anmerkungen: r.anmerkungen } : null);
+		return { text: r.text.replace(/\s+$/, ""), notes, issues, data: { notes }, fromOld: false, suno };
+	}
+	const block = findCodeBlocks(note, "lyrics")[target.block];
+	if (block === undefined) return "Kein lyrics-Block in der Notiz.";
+	const parts = splitLyricsBlock(block);
+	if (parts.data !== undefined && parts.data.trim()) {
+		try {
+			const { data, issues } = parseLyricsData(parseYaml(parts.data));
+			return { text: parts.text, notes: data.notes, issues, data, fromOld: false };
+		} catch (e) {
+			return `Der Datenteil des lyrics-Blocks (nach ---) ist kein gültiges YAML: ${(e as Error).message}`;
+		}
+	}
+	// Before 1.28.0 the notes stood in the annotationen block (only for the first lyrics block).
+	if (target.block === 0) {
+		const old = oldNotes(note);
+		if (old.issues.some((i) => i.severity === "error")) return "Der annotationen-Block ist kein gültiges YAML; bitte zuerst dort korrigieren.";
+		return { text: parts.text, notes: old.notes, issues: old.issues, data: { notes: old.notes }, fromOld: old.present };
+	}
+	return { text: parts.text, notes: EMPTY_NOTES, issues: [], data: { notes: EMPTY_NOTES }, fromOld: false };
+}
+
+/** Removes the n-th code block of a language and a heading right above it that then stands empty. */
+export function removeCodeBlock(note: string, lang: string, n = 0): string {
+	const eol = note.includes("\r\n") ? "\r\n" : "\n";
+	const lines = note.replace(/\r\n/g, "\n").split("\n");
+	const r = codeBlockRanges(lines.join("\n"), lang)[n];
+	if (!r) return note;
+	let from = r.open;
+	let to = r.close + 1;
+	while (to < lines.length && lines[to].trim() === "") to++;
+	let h = from - 1;
+	while (h >= 0 && lines[h].trim() === "") h--;
+	const nextIsHeadingOrEnd = to >= lines.length || /^#{1,6}\s/.test(lines[to]);
+	if (h >= 0 && /^#{1,6}\s+Anmerkungen\s*$/.test(lines[h]) && nextIsHeadingOrEnd) from = h;
+	while (from > 0 && lines[from - 1].trim() === "") from--;
+	const out = [...lines.slice(0, from), ...(from > 0 && to < lines.length ? [""] : []), ...lines.slice(to)];
+	return out.join("\n").replace(/\n*$/, "\n").replace(/\n/g, eol);
+}
+
+/** Writes text and notes of a target back into the note (old annotationen block moves into the lyrics block). */
+export function writeTarget(note: string, target: EditTarget, doc: TargetDoc, text: string, notes: LyricsNotes, data: Partial<LyricsData> = {}): string {
+	if (target.kind === "prompt") {
+		let src = doc.suno ?? "";
+		if (text !== doc.text) src = replaceTopKey(src, "text", stringifyYaml({ text: text.replace(/\s+$/, "") + "\n" }));
+		const anm = lyricsNotesData({ ...EMPTY_NOTES, anmerkungen: notes.anmerkungen }).anmerkungen;
+		src = replaceTopKey(src, "anmerkungen", anm ? stringifyYaml({ anmerkungen: anm }) : undefined);
+		return setCodeBlock(note, "suno", src, 0);
+	}
+	const values = lyricsDataValues({ ...doc.data, ...data, notes });
+	const yaml = Object.keys(values).length ? stringifyYaml(values) : "";
+	let out = setCodeBlock(note, "lyrics", joinLyricsBlock(text, yaml), target.block);
+	if (doc.fromOld) out = removeCodeBlock(out, "annotationen", 0);
+	return out;
+}
+
+/** Reads the notes the lyrics card shows for a target (for the host). */
+export function readLyricsNotes(note: string, target: EditTarget = FIRST_LYRICS): { notes: LyricsNotes; issues: Issue[] } {
+	const doc = readTarget(note, target);
+	if (typeof doc === "string") return { notes: EMPTY_NOTES, issues: [{ field: "lyrics", message: doc, severity: "error" }] };
+	return { notes: doc.notes, issues: doc.issues };
+}
+
+/** Applies one change to the note in a single write. */
+async function change(app: App, path: string, target: EditTarget, run: Change) {
 	const file = app.vault.getAbstractFileByPath(path);
 	if (!(file instanceof TFile)) return;
 	let problem: string | undefined;
 	await app.vault.process(file, (note) => {
-		const lyrics = findLyrics(note);
-		if (lyrics === undefined) {
-			problem = "Kein lyrics-Block in der Notiz.";
+		const doc = readTarget(note, target);
+		if (typeof doc === "string") {
+			problem = doc;
 			return note;
 		}
-		const block = findCodeBlocks(note, "annotationen")[0];
-		let notes: LyricsNotes;
-		try {
-			notes = parseLyricsNotes(block?.trim() ? parseYaml(block) : null).notes;
-		} catch {
-			problem = "Der annotationen-Block ist kein gültiges YAML; bitte zuerst dort korrigieren.";
-			return note;
-		}
-		const r = run(notes, lyrics);
+		const r = run(doc.notes, doc.text);
 		if ("error" in r) {
 			problem = r.error;
 			return note;
 		}
-		let out = note;
-		if (r.lyrics !== undefined) out = setCodeBlock(out, "lyrics", r.lyrics);
-		const data = lyricsNotesData(r.notes);
-		const yaml = Object.keys(data).length ? stringifyYaml(data) : "";
-		if (block !== undefined || yaml) out = setCodeBlock(out, "annotationen", yaml, 0, "## Anmerkungen");
-		return out;
+		return writeTarget(note, target, doc, r.lyrics ?? doc.text, r.notes);
 	});
-	if (problem) new Notice(`Lyrics: ${problem}`);
+	if (problem) new Notice(`${target.kind === "prompt" ? "Prompt" : "Lyrics"}: ${problem}`);
 }
 
 /**
  * The editing hooks of a lyrics card. `lines` are the song lines as the card drew them; a
  * change is refused when the line no longer reads the same in the note.
  */
-export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit {
+export function lyricsEditor(app: App, path: string, shown: string, target: EditTarget = FIRST_LYRICS): LyricsEdit {
 	const shownLines = songLines(lyricsStructure(shown));
 	const lineAt = (lyrics: string, index: number) => {
 		const lines = songLines(lyricsStructure(lyrics));
@@ -212,7 +295,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 						: [{ key: "notiz", label: "Kommentar", multiline: true }];
 			const heading = art === "vorschlag" ? "Vorschlag" : art === "stilmittel" ? "Stilmittel" : "Kommentar";
 			form(heading, `„${passage || line.text}“`, fields, [{ label: "Speichern", value: "ok", cta: true }], (_c, v) =>
-				void change(app, path, (notes, lyrics) => {
+				void change(app, path, target, (notes, lyrics) => {
 					const at = lineAt(lyrics, index);
 					if (!at || (last && !lineAt(lyrics, toIndex!))) return stale;
 					if (art === "stilmittel" && !(v.typ ?? "").trim()) return { error: "Bitte angeben, welches Stilmittel es ist." };
@@ -225,7 +308,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 			const file = app.vault.getAbstractFileByPath(path);
 			if (!(file instanceof TFile)) return;
 			void app.vault.cachedRead(file).then((note) => {
-				const a = readLyricsNotes(note).notes.anmerkungen.find((x) => x.id === id);
+				const a = readLyricsNotes(note, target).notes.anmerkungen.find((x) => x.id === id);
 				if (!a) return;
 				const fields: Field[] = [];
 				if (a.art === "vorschlag") fields.push({ key: "ersatz", label: "Ersetzen durch", value: a.ersatz ?? "", placeholder: "leer = streichen" });
@@ -233,7 +316,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 				fields.push({ key: "notiz", label: a.art === "vorschlag" ? "Notiz (optional)" : a.art === "stilmittel" ? "Erklärung (optional)" : "Kommentar", value: a.notiz ?? "", multiline: true });
 				const heading = a.art === "vorschlag" ? "Vorschlag bearbeiten" : a.art === "stilmittel" ? "Stilmittel bearbeiten" : "Kommentar bearbeiten";
 				form(heading, `„${a.bis ? `${a.zeile} … ${a.bis}` : (a.stelle ?? a.zeile)}“`, fields, [{ label: "Speichern", value: "ok", cta: true }], (_c, v) =>
-					void change(app, path, (notes) => {
+					void change(app, path, target, (notes) => {
 						const upd: Partial<typeof a> = { notiz: v.notiz?.trim() || undefined };
 						if (a.art === "vorschlag") upd.ersatz = (v.ersatz ?? "").replace(/\s*\n\s*/g, " ");
 						if (a.art === "stilmittel" && (v.typ ?? "").trim()) upd.typ = v.typ.trim();
@@ -243,13 +326,13 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 			});
 		},
 		accept(id) {
-			void change(app, path, (notes, lyrics) => {
+			void change(app, path, target, (notes, lyrics) => {
 				const r = acceptSuggestion(lyrics, notes, id, today());
 				return "error" in r ? r : { notes: r.notes, lyrics: r.source };
 			});
 		},
 		setStatus(id, status) {
-			void change(app, path, (notes) => ({ notes: updateAnnotation(notes, id, { status, datum: today() }) }));
+			void change(app, path, target, (notes) => ({ notes: updateAnnotation(notes, id, { status, datum: today() }) }));
 		},
 		section(index, current, manual) {
 			const line = shownLines[index];
@@ -260,7 +343,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 			];
 			if (manual) choices.push({ label: "Automatisch", value: "auto" });
 			form("Teil der Strophe", `Strophe ab „${line.text}“ (gilt für jede Strophe, die so beginnt; landet nicht in den Metatags)`, [{ key: "teil", label: "Teil", value: current ?? "", placeholder: "Verse 1, Chorus, Bridge …" }], choices, (c, v) =>
-				void change(app, path, (notes, lyrics) => {
+				void change(app, path, target, (notes, lyrics) => {
 					if (!lineAt(lyrics, index)) return stale;
 					const teil = c === "auto" ? undefined : c === "none" ? "" : (v.teil ?? "").trim();
 					return { notes: setSection(notes, line.text, teil) };
@@ -276,7 +359,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 			];
 			if (manual) choices.push({ label: "Automatisch", value: "auto" });
 			form("Reim der Zeile", `„${line.text}“ (gleicher Buchstabe = reimt sich, A′ = unreiner Reim auf A; landet nicht in den Metatags)`, [{ key: "reim", label: "Buchstabe", value: current === "-" ? "" : current, placeholder: "A, B, A′ (unrein) …" }], choices, (c, v) =>
-				void change(app, path, (notes, lyrics) => {
+				void change(app, path, target, (notes, lyrics) => {
 					if (!lineAt(lyrics, index)) return stale;
 					const letter = rhymeLetter(v.reim ?? "");
 					if (c === "set" && !/^[A-Z]′?$/.test(letter)) return { error: "Bitte einen Buchstaben A–Z angeben, für einen unreinen Reim mit ′ (z. B. A′)." };
@@ -285,7 +368,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 			);
 		},
 		remove(id) {
-			void change(app, path, (notes) => ({ notes: removeAnnotation(notes, id) }));
+			void change(app, path, target, (notes) => ({ notes: removeAnnotation(notes, id) }));
 		},
 		connect(index, start, end) {
 			const line = shownLines[index];
@@ -293,7 +376,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 			const file = app.vault.getAbstractFileByPath(path);
 			if (!(file instanceof TFile)) return;
 			void app.vault.cachedRead(file).then((note) => {
-				const groups = readLyricsNotes(note).notes.klang;
+				const groups = readLyricsNotes(note, target).notes.klang;
 				const options = [
 					{ value: "", label: "Neue Gruppe" },
 					...groups.map((g) => ({ value: g.id, label: `${g.art}${g.laut ? ` ${g.laut}` : ""}: ${g.stellen.map((p) => p.stelle).join(", ")}` })),
@@ -308,7 +391,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 					],
 					[{ label: "Speichern", value: "ok", cta: true }],
 					(_c, v) =>
-						void change(app, path, (notes, lyrics) => {
+						void change(app, path, target, (notes, lyrics) => {
 							const at = lineAt(lyrics, index);
 							if (!at) return stale;
 							const p = passageAt(at.lines, index, start, end);
@@ -322,7 +405,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 			const file = app.vault.getAbstractFileByPath(path);
 			if (!(file instanceof TFile)) return;
 			void app.vault.cachedRead(file).then((note) => {
-				const g = readLyricsNotes(note).notes.klang.find((x) => x.id === group);
+				const g = readLyricsNotes(note, target).notes.klang.find((x) => x.id === group);
 				if (!g) return;
 				const p = passage !== undefined ? g.stellen[passage] : undefined;
 				const choices: Choice[] = [{ label: "Speichern", value: "ok", cta: true }];
@@ -337,7 +420,7 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 					],
 					choices,
 					(c, v) =>
-						void change(app, path, (notes) => ({
+						void change(app, path, target, (notes) => ({
 							notes:
 								c === "drop"
 									? updateSound(notes, group, { drop: true })
@@ -353,9 +436,245 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 			if (!line || syllable < 0 || syllable >= meter.length) return;
 			const next = meter.slice(0, syllable) + (meter[syllable] === "/" ? "x" : "/") + meter.slice(syllable + 1);
 			const guess = stressPattern(lineStress(line.text));
-			void change(app, path, (notes, lyrics) => {
+			void change(app, path, target, (notes, lyrics) => {
 				if (!lineAt(lyrics, index)) return stale;
 				return { notes: setStress(notes, line.text, next === guess ? undefined : next) };
+			});
+		},
+	};
+}
+
+/* ------------------------------------------------- one-off actions (1.28.0) */
+
+/** What the actions need to know about the card. */
+export interface LyricsActionContext {
+	/** Index of the lyrics block among the note's lyrics blocks */
+	block: number;
+	/** Take chosen in the suno block */
+	chosenTake?: string;
+	title?: string;
+	artist?: string;
+	copy(text: string): Promise<void>;
+}
+
+function promptOf(note: string): { text?: string; problem?: string } {
+	const suno = findCodeBlocks(note, "suno")[0];
+	if (suno === undefined) return { problem: "Kein suno-Block in der Notiz." };
+	try {
+		const raw = (suno.trim() ? parseYaml(suno) : null) as Record<string, unknown> | null;
+		const t = raw && typeof raw.text === "string" ? raw.text.replace(/\s+$/, "") : undefined;
+		return t ? { text: t } : { problem: "Der suno-Block hat noch keinen eigenen text: (Prompt)." };
+	} catch {
+		return { problem: "Der suno-Block ist kein gültiges YAML." };
+	}
+}
+
+/** Sets one top-level key of the first suno block (undefined removes it). */
+function setSunoKey(note: string, key: string, value: unknown): string {
+	const suno = findCodeBlocks(note, "suno")[0];
+	if (suno === undefined) return note;
+	return setCodeBlock(note, "suno", replaceTopKey(suno, key, value === undefined ? undefined : stringifyYaml({ [key]: value })), 0);
+}
+
+export function lyricsActions(app: App, path: string, ctx: LyricsActionContext): LyricsActions {
+	const target: EditTarget = { kind: "lyrics", block: ctx.block };
+	const form = (heading: string, intro: string | undefined, fields: Field[], choices: Choice[], onDone: (c: string, v: Record<string, string>) => void) =>
+		new FormModal(app, heading, intro, fields, choices, onDone).open();
+	const file = () => {
+		const f = app.vault.getAbstractFileByPath(path);
+		return f instanceof TFile ? f : undefined;
+	};
+	/** Changes the sung version (text and data) in one write. */
+	const update = async (run: (doc: TargetDoc, note: string) => { text?: string; data?: Partial<LyricsData> } | { error: string }) => {
+		const f = file();
+		if (!f) return;
+		let problem: string | undefined;
+		await app.vault.process(f, (note) => {
+			const doc = readTarget(note, target);
+			if (typeof doc === "string") {
+				problem = doc;
+				return note;
+			}
+			const r = run(doc, note);
+			if ("error" in r) {
+				problem = r.error;
+				return note;
+			}
+			return writeTarget(note, target, doc, r.text ?? doc.text, doc.notes, r.data ?? {});
+		});
+		if (problem) new Notice(`Lyrics: ${problem}`);
+	};
+	const read = async () => {
+		const f = file();
+		return f ? app.vault.cachedRead(f) : undefined;
+	};
+
+	return {
+		fromPrompt() {
+			void read().then((note) => {
+				if (note === undefined) return;
+				const p = promptOf(note);
+				if (!p.text) return new Notice(`Lyrics: ${p.problem}`);
+				const doc = readTarget(note, target);
+				const filled = typeof doc !== "string" && doc.text.trim() !== "";
+				form(
+					"Aus Suno-Prompt übernehmen",
+					filled
+						? "Kopiert den Prompt-Text einmalig als gesungene Fassung und ersetzt den Text, der jetzt dort steht. Anmerkungen und Analyse bleiben im Block, passen aber evtl. nicht mehr zum Text."
+						: "Kopiert den Prompt-Text einmalig als gesungene Fassung. Danach sind beide Fassungen unabhängig.",
+					[],
+					[
+						{ label: "Ohne Metatags", value: "plain", cta: true },
+						{ label: "Mit Metatags", value: "tags" },
+					],
+					(c) => void update(() => ({ text: c === "plain" ? stripMetatags(p.text!) : p.text! })),
+				);
+			});
+		},
+		toPrompt() {
+			void read().then((note) => {
+				const f = file();
+				if (note === undefined || !f) return;
+				const doc = readTarget(note, target);
+				if (typeof doc === "string") return new Notice(`Lyrics: ${doc}`);
+				const fm = app.metadataCache.getFileCache(f)?.frontmatter ?? {};
+				const version = Number.parseInt(String(fm.version ?? "1"), 10) || 1;
+				const folder = f.parent?.path && f.parent.path !== "/" ? `${f.parent.path}/` : "";
+				const archive = `${folder}_archive/${f.basename} (v${version}).md`;
+				if (app.vault.getAbstractFileByPath(archive)) return new Notice(`Lyrics: ${archive} gibt es schon. Bitte zuerst die Version (version: ${version}) prüfen.`);
+				form(
+					"Als neue Prompt-Version übernehmen",
+					`Die Notiz kommt so, wie sie jetzt ist, als „${f.basename} (v${version})“ nach _archive. Danach wird die gesungene Fassung der neue Prompt (text im suno-Block), version wird ${version + 1}. Zeitstempel, Reime, Betonungen und Anmerkungen kommen nie in den Prompt.`,
+					[],
+					[
+						{ label: "Mit Metatags", value: "tags", cta: true },
+						{ label: "Ohne Metatags", value: "plain" },
+					],
+					(c) =>
+						void (async () => {
+							const now = await app.vault.read(f);
+							if (!app.vault.getAbstractFileByPath(`${folder}_archive`)) await app.vault.createFolder(`${folder}_archive`);
+							const copy = await app.vault.create(archive, now);
+							await app.fileManager.processFrontMatter(copy, (x: Record<string, unknown>) => {
+								x.status = "ersetzt";
+							});
+							const sung = stripTimes(doc.text);
+							const promptText = c === "plain" ? stripMetatags(sung) : sung.replace(/\n{3,}/g, "\n\n").trim();
+							await app.vault.process(f, (n) => {
+								let out = setSunoKey(n, "text", promptText + "\n");
+								out = setSunoKey(out, "text-stand", "überarbeitet");
+								// Closed prompt notes stay with the old version in the archive; open ones carry on.
+								const pdoc = readTarget(out, { kind: "prompt" });
+								if (typeof pdoc !== "string") {
+									const open = pdoc.notes.anmerkungen.filter((a) => a.status === "offen");
+									out = writeTarget(out, { kind: "prompt" }, pdoc, pdoc.text, { ...pdoc.notes, anmerkungen: open });
+								}
+								return out;
+							});
+							await app.fileManager.processFrontMatter(f, (x: Record<string, unknown>) => {
+								x.version = version + 1;
+							});
+							new Notice(`Prompt-Version ${version + 1} angelegt, alte Fassung in ${archive}.`);
+						})().catch((e) => new Notice(`Lyrics: ${(e as Error).message}`)),
+				);
+			});
+		},
+		importLrc() {
+			const f = file();
+			if (!f) return;
+			const files = app.vault
+				.getFiles()
+				.filter((x) => x.extension.toLowerCase() === "lrc" && !isPrivatePath(x.path))
+				.sort((a, b) => Number(b.parent?.path === f.parent?.path) - Number(a.parent?.path === f.parent?.path) || a.path.localeCompare(b.path));
+			const options = [{ value: "", label: files.length ? "– Text unten einfügen –" : "keine .lrc-Datei im Vault, Text unten einfügen" }, ...files.map((x) => ({ value: x.path, label: x.path }))];
+			const same = files.find((x) => x.parent?.path === f.parent?.path && x.basename === f.basename);
+			form(
+				"LRC importieren",
+				"Die LRC wird die gesungene Fassung mit Zeitstempeln und ersetzt den Text im lyrics-Block. Der Prompt bleibt unverändert, Anmerkungen und Analyse bleiben im Block.",
+				[
+					{ key: "datei", label: "Datei", options, value: same?.path ?? "" },
+					{ key: "inhalt", label: "oder LRC-Text", multiline: true, placeholder: "[00:12.30] erste Zeile" },
+					{ key: "take", label: "Take dieser Aufnahme", value: ctx.chosenTake ?? "", placeholder: "Suno-ID der Generierung" },
+				],
+				[{ label: "Importieren", value: "ok", cta: true }],
+				(_c, v) =>
+					void (async () => {
+						let content = (v.inhalt ?? "").trim();
+						if (!content && v.datei) {
+							const lf = app.vault.getAbstractFileByPath(v.datei);
+							if (lf instanceof TFile) content = await app.vault.read(lf);
+						}
+						const text = content ? lrcToLyrics(content) : "";
+						if (!text) return new Notice("Lyrics: keine Zeilen mit Zeitstempel gefunden.");
+						await update(() => ({ text, data: v.take?.trim() ? { take: v.take.trim() } : {} }));
+					})(),
+			);
+		},
+		exportLrc() {
+			void read().then(async (note) => {
+				const f = file();
+				if (note === undefined || !f) return;
+				const doc = readTarget(note, target);
+				if (typeof doc === "string") return new Notice(`Lyrics: ${doc}`);
+				const lrc = lyricsToLrc(doc.text, { title: ctx.title, artist: ctx.artist });
+				await ctx.copy(lrc);
+				const audio = doc.data.audio ? app.metadataCache.getFirstLinkpathDest(doc.data.audio, path) : null;
+				const base = audio ? `${audio.parent?.path && audio.parent.path !== "/" ? `${audio.parent.path}/` : ""}${audio.basename}` : `${f.parent?.path && f.parent.path !== "/" ? `${f.parent.path}/` : ""}${f.basename}`;
+				const out = `${base}.lrc`;
+				const existing = app.vault.getAbstractFileByPath(out);
+				if (existing instanceof TFile) await app.vault.modify(existing, lrc);
+				else await app.vault.create(out, lrc);
+				new Notice(`LRC kopiert und gespeichert: ${out}`);
+			});
+		},
+		newTake() {
+			const take = ctx.chosenTake;
+			form(
+				take ? `Neue Fassung für Take ${take}` : "Neue Fassung",
+				"Legt über diesem einen neuen lyrics-Block an. Die bisherige Fassung bleibt mit ihrer Analyse und ihren Zeitstempeln unverändert darunter stehen.",
+				[{ key: "take", label: "Take", value: take ?? "" }],
+				[
+					{ label: "Aus Prompt, ohne Metatags", value: "plain", cta: true },
+					{ label: "Aus Prompt, mit Metatags", value: "tags" },
+					{ label: "Leer", value: "empty" },
+				],
+				(c, v) =>
+					void (async () => {
+						const f = file();
+						if (!f) return;
+						let problem: string | undefined;
+						await app.vault.process(f, (note) => {
+							const p = promptOf(note);
+							if (c !== "empty" && !p.text) {
+								problem = p.problem;
+								return note;
+							}
+							const text = c === "empty" ? "" : c === "plain" ? stripMetatags(p.text!) : p.text!;
+							const values = v.take?.trim() ? lyricsDataValues({ take: v.take.trim(), notes: EMPTY_NOTES }) : {};
+							const body = joinLyricsBlock(text, Object.keys(values).length ? stringifyYaml(values) : "");
+							const lines = note.replace(/\r\n/g, "\n").split("\n");
+							const r = codeBlockRanges(lines.join("\n"), "lyrics")[ctx.block];
+							if (!r) {
+								problem = "lyrics-Block nicht gefunden.";
+								return note;
+							}
+							const fence = body.includes("```") ? "~~~~" : "```";
+							lines.splice(r.open, 0, `${fence}lyrics`, ...body.split("\n"), fence, "");
+							return lines.join("\n");
+						});
+						if (problem) new Notice(`Lyrics: ${problem}`);
+					})(),
+			);
+		},
+		assignTake() {
+			if (!ctx.chosenTake) return;
+			void update(() => ({ data: { take: ctx.chosenTake } }));
+		},
+		saveTimes(times) {
+			void update((doc) => {
+				let text = doc.text;
+				for (const [at, sec] of times) text = setLineTime(text, at, sec);
+				return { text };
 			});
 		},
 	};

@@ -621,14 +621,25 @@ export interface SunoBlock {
 	persona?: string;
 	/** Link target of the note whose `lyrics` block counts (missing = this note) */
 	lyrics?: string;
+	/** The prompt lyrics with metatags (since 1.28.0); without it the lyrics block counts */
+	text?: string;
+	/** generiert (input of a generation), überarbeitet (changed since, not generated yet), unklar */
+	textStand?: string;
+	voiceId?: string;
+	/** Suno id of the chosen take (the recording the lyrics card belongs to) */
+	takeId?: string;
+	/** Reference track: wiki link or URL */
+	referenz?: string;
 }
+
+export const TEXT_STAND = ["generiert", "überarbeitet", "unklar"];
 
 export interface ParsedSuno {
 	block: SunoBlock;
 	issues: Issue[];
 }
 
-const SUNO_FIELDS = ["style", "exclude", "model", "vocal", "weirdness", "style-influence", "audio-influence", "title", "persona", "lyrics"];
+const SUNO_FIELDS = ["style", "exclude", "model", "vocal", "weirdness", "style-influence", "audio-influence", "title", "persona", "lyrics", "text", "text-stand", "voice-id", "take-id", "referenz", "anmerkungen"];
 
 function percent(c: Checker, obj: Raw, key: string): number | undefined {
 	let v = obj[key];
@@ -672,6 +683,20 @@ export function parseSuno(raw: unknown): ParsedSuno {
 	if (persona) block.persona = wikiValue(persona).link ?? persona;
 	const lyrics = text(c, raw, "lyrics");
 	if (lyrics) block.lyrics = wikiValue(lyrics).link ?? lyrics;
+	const own = text(c, raw, "text");
+	if (own) block.text = own;
+	if (block.text && block.lyrics) c.warn("text", "text und lyrics zugleich: die Karte nimmt text, lyrics: wird nicht gelesen");
+	const stand = text(c, raw, "text-stand");
+	if (stand) {
+		if (!TEXT_STAND.includes(stand.toLowerCase())) c.warn("text-stand", `${show(stand)} ist unbekannt; erlaubt: ${TEXT_STAND.join(", ")}`);
+		block.textStand = stand.toLowerCase();
+	}
+	const voice = text(c, raw, "voice-id");
+	if (voice) block.voiceId = voice;
+	const take = text(c, raw, "take-id");
+	if (take) block.takeId = take;
+	const ref = text(c, raw, "referenz");
+	if (ref) block.referenz = ref;
 	return { block, issues };
 }
 

@@ -28,8 +28,9 @@ import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
 import { ALBUM_KEY, PERSONA_KEY, SONG_BLOCKS, discography, findCodeBlocks, findLyrics, parseAlbum, parseDiscography, parseImagePrompt, parsePersona, parseSuno, parseTracklist, sameBlock } from "./model/song";
 import { LYRICS_VIEW_OFF, LyricsView, renderAnnotationsBlock, renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
-import { lyricsEditor, readLyricsNotes } from "./lyrics-edit";
+import { lyricsActions, lyricsEditor, readLyricsNotes, readTarget } from "./lyrics-edit";
 import { SongTexts, collectReleases, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
+import { splitLyricsBlock } from "./model/lyricsblock";
 
 const HOVER_SOURCE = "axlc-homelab-views";
 
@@ -515,7 +516,7 @@ const LYRICS_VIEW_KEY = "homelab-views:lyrics-view";
 function lyricsView(): LyricsView {
 	try {
 		const v = JSON.parse(window.localStorage.getItem(LYRICS_VIEW_KEY) ?? "{}") as Partial<LyricsView>;
-		return { gliederung: v.gliederung === true, metatags: v.metatags === true, reim: v.reim === true, silben: v.silben === true, anmerkungen: v.anmerkungen === true, klang: v.klang === true, betonung: v.betonung === true };
+		return { gliederung: v.gliederung === true, metatags: v.metatags === true, reim: v.reim === true, silben: v.silben === true, anmerkungen: v.anmerkungen === true, klang: v.klang === true, betonung: v.betonung === true, zeiten: v.zeiten === true, abweichungen: v.abweichungen === true };
 	} catch {
 		return { ...LYRICS_VIEW_OFF };
 	}
@@ -591,25 +592,31 @@ class SongBlock extends MarkdownRenderChild {
 		const fresh = document.createElement("div");
 		try {
 			if (this.kind === "lyrics") {
-				// The persona comes from the suno block of the same note.
+				// The persona, the prompt and the chosen take come from the suno block of the same note.
 				const text = await this.noteText(this.sourcePath);
 				let persona: string | undefined;
 				let songTitle = title;
+				let prompt: string | undefined;
+				let chosenTake: string | undefined;
 				const suno = text ? findCodeBlocks(text, "suno")[0] : undefined;
 				if (suno !== undefined) {
 					try {
 						const { block } = parseSuno(suno.trim() ? parseYaml(suno) : null);
 						persona = personaRef(this.plugin, block.persona, this.sourcePath, (p) => this.watched.add(p))?.name;
 						if (block.title) songTitle = block.title;
+						prompt = block.text;
+						chosenTake = block.takeId;
 					} catch {
-						// An invalid suno block shows its own error; the lyrics card goes on without persona.
+						// An invalid suno block shows its own error; the lyrics card goes on without it.
 					}
 				}
-				// Annotations and manual sections/rhymes: from the note's annotationen block; editable
-				// only on the note's first lyrics block (the one they belong to).
-				const { notes, issues } = text !== undefined ? readLyricsNotes(text) : readLyricsNotes("");
-				const first = text !== undefined ? findLyrics(text) : undefined;
-				const editable = first !== undefined && sameBlock(first, this.source);
+				// Sung version on top, its data (take, audio, annotations, analysis) after ---.
+				const parts = splitLyricsBlock(this.source);
+				const index = text !== undefined ? findCodeBlocks(text, "lyrics").findIndex((b) => sameBlock(b, this.source)) : -1;
+				const target = index >= 0 ? ({ kind: "lyrics", block: index } as const) : undefined;
+				const doc = text !== undefined && target ? readTarget(text, target) : undefined;
+				const ok = doc !== undefined && typeof doc !== "string" ? doc : undefined;
+				const issues = typeof doc === "string" ? [{ field: "lyrics", message: doc, severity: "error" as const }] : (ok?.issues ?? []);
 				const saveView = (v: LyricsView) => {
 					try {
 						window.localStorage.setItem(LYRICS_VIEW_KEY, JSON.stringify(v));
@@ -617,17 +624,36 @@ class SongBlock extends MarkdownRenderChild {
 						// Storage unavailable: the choice only holds until the next redraw.
 					}
 				};
+				const { app } = this.plugin;
+				const audioFile = ok?.data.audio ? app.metadataCache.getFirstLinkpathDest(ok.data.audio, this.sourcePath) : null;
+				const actions =
+					target && ok
+						? lyricsActions(app, this.sourcePath, { block: target.block, chosenTake, title: songTitle, artist: persona, copy: (t) => env.copy(t) })
+						: undefined;
+				if (actions && prompt === undefined) delete actions.fromPrompt;
+				if (actions && !chosenTake) {
+					delete actions.assignTake;
+					delete actions.newTake;
+				}
 				renderLyrics(
 					fresh,
-					this.source,
+					parts.text,
 					songTitle,
 					env,
 					persona,
 					lyricsView(),
 					saveView,
-					editable ? notes : undefined,
-					editable ? lyricsEditor(this.plugin.app, this.sourcePath, this.source) : undefined,
-					editable ? issues : [],
+					ok?.notes,
+					target && ok ? lyricsEditor(app, this.sourcePath, parts.text, target) : undefined,
+					issues,
+					{
+						prompt,
+						take: ok?.data.take,
+						chosenTake,
+						actions,
+						audioUrl: audioFile && !isPrivatePath(audioFile.path) ? app.vault.getResourcePath(audioFile) : undefined,
+						audioName: audioFile?.name,
+					},
 				);
 			} else if (this.kind === "annotationen") {
 				const text = await this.noteText(this.sourcePath);
