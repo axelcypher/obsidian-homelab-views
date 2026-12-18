@@ -30,8 +30,8 @@ import { parseNav, sortSets } from "../src/nav/model";
 import { renderNavPanel, expandTo, NavState } from "../src/nav/render";
 import { parseTable, tableKind, tableOptions } from "../src/model/tables";
 import { renderTable } from "../src/render/tables";
-import { ALBUM_KEY, PERSONA_KEY, albumTracks, findCodeBlocks, findLyrics, parseAlbum, parseImagePrompt, parsePersona, parseSuno } from "../src/model/song";
-import { renderAlbum, renderImagePrompt, renderLyrics, renderPersona, renderSuno } from "../src/render/song";
+import { ALBUM_KEY, PERSONA_KEY, Release, albumTracks, discography, findCodeBlocks, findLyrics, parseAlbum, parseImagePrompt, parsePersona, parseSuno, parseTracklist } from "../src/model/song";
+import { renderAlbum, renderDiscography, renderImagePrompt, renderLyrics, renderPersona, renderSuno, renderTracklist } from "../src/render/song";
 
 declare const __RECORDS__: NoteRecord[];
 declare const __TREES__: { path: string; source: string }[];
@@ -127,6 +127,7 @@ const ICONS: Record<string, string> = {
 	braces: '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
 	image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
 	"list-music": '<path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/>',
+	library: '<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',
 	"disc-3": '<circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/>',
 	"audio-waveform": '<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/>',
 	"mic-vocal": '<path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2-2.072-.356-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/>',
@@ -412,6 +413,68 @@ bilder:
 	const plainSrc = "Create a polished original anime-style character sheet for the radio singer Rin Aokaze. Landscape 3:2, plain flat dark charcoal grey background. Exactly TWO matched drawings of the same young woman side by side.";
 	const b = parseImagePrompt(undefined, plainSrc);
 	renderImagePrompt(el(md, "div", "block-language-bildprompt"), b.block, b.issues, "Beispiel-Persona", env);
+}
+else if (view === "diskografie") {
+	// The diskografie block in the persona note: releases from notes with albumkarte (here invented).
+	header("Beispiel-Persona", [["tags", "musik · persona · beispiel"], ["persona", "{…}"], ["status", "entwurf"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "h2", { text: "Diskografie" });
+	const albumRec = __RECORDS__.find((r) => r.path === "Beispiel-Album.md")!;
+	const rel = (path: string, raw: Record<string, unknown>, songs: number): Release => ({
+		path,
+		name: path.replace(/\.md$/, ""),
+		album: parseAlbum(raw).album!,
+		interpretPath: "Beispiel-Persona.md",
+		songs,
+	});
+	const releases = [
+		rel("Beispiel-Album.md", { ...(albumRec.frontmatter?.[ALBUM_KEY] as Record<string, unknown>), erschienen: "2027-03-01" }, 5),
+		rel("_EP Between Stations.md", { titel: "Between Stations", typ: "ep", interpret: "[[Beispiel-Persona]]", erschienen: "2026-10-04", kurz: "Vier Songs zwischen zwei Sendern, bevor das Album kam." }, 4),
+		rel("_Single Night Frequency.md", { titel: "Night Frequency", typ: "single", interpret: "[[Beispiel-Persona]]", cover: "[[Beispiel-Persona.svg]]", erschienen: "2026-11-20", status: "fertig" }, 1),
+		rel("_Single Sign-Off.md", { titel: "Sign-Off", typ: "single", interpret: "[[Beispiel-Persona]]", status: "entwurf" }, 1),
+	];
+	const groups = discography("Beispiel-Persona.md", "Rin Aokaze", releases);
+	renderDiscography(
+		el(md, "div", "block-language-diskografie"),
+		"Rin Aokaze",
+		groups,
+		(path) => {
+			const r = releases.find((x) => x.path === path);
+			return { target: noteRef(path), cover: r?.album.cover ? env.image!(r.album.cover) : undefined };
+		},
+		[],
+		env,
+	);
+	el(md, "p", { text: "Die Karte sammelt jede Notiz mit albumkarte, deren interpret auf diese Persona zeigt, und ordnet sie nach typ." });
+}
+else if (view === "trackliste") {
+	header("_Album STATIC BLOOM", [["tags", "musik · album · beispiel"], ["albumkarte", "{…}"], ["status", "entwurf"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "h2", { text: "Trackliste" });
+	const src = `spalten: [Akt, Rolle]
+tracks:
+  - abschnitt: "ACT I · ON AIR"
+  - song: "[[Between Stations]]"
+    Akt: I
+    Rolle: "Rauschen zwischen zwei Sendern, „Is anyone there?“"
+  - song: "[[Beispiel-Song]]"
+    Akt: I
+    Rolle: Die erste klare Stimme
+  - abschnitt: "ACT II · DEAD CHANNEL"
+    text: Der Sender verstummt
+  - song: "[[Night Frequency]]"
+    Akt: II
+    Rolle: Sie sendet selbst
+  - song: "[[Dead Channel]]"
+    Akt: II
+  - song: "[[Sign-Off]]"
+    titel: "Sign-Off (Outro)"
+    Akt: II
+    Rolle: Sendeschluss, die Schleife beginnt von vorn`;
+	const { list, issues } = parseTracklist(yaml.load(src));
+	const known = new Set(["Beispiel-Song", "Between Stations", "Night Frequency", "Dead Channel"]);
+	renderTracklist(el(md, "div", "block-language-trackliste"), list, "STATIC BLOOM", (l) => (known.has(l) ? noteRef(`${l}.md`) : undefined), issues, env);
+	el(md, "p", { text: "Spalten frei wählbar: jede weitere Angabe am Song wird eine Spalte, spalten legt Reihenfolge und Auswahl fest." });
 }
 else if (view.startsWith("album-")) {
 	// album-side (wide window), album-top, album-row (phone, folded), album-row-open.

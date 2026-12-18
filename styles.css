@@ -2163,6 +2163,45 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-imgp-thumb { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--hv-border); background: var(--hv-bg-soft); }
 .hv-imgp-thumb.is-missing { display: flex; align-items: center; justify-content: center; color: var(--text-faint); }
 .hv-imgp-missing { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+/* Discography (code block diskografie) */
+.hv-disco, .hv-trk { --hv-c: var(--color-purple); --hv-c-rgb: var(--color-purple-rgb); --hv-tint: rgba(var(--hv-c-rgb), 0.14); --hv-ink: color-mix(in srgb, var(--hv-c) 70%, var(--text-normal)); padding: 0; }
+.hv-disco { container-type: inline-size; }
+.hv-disco .hv-sg-count::before, .hv-trk .hv-sg-count::before { content: none; }
+.hv-disco-empty { padding: 0 14px 12px; }
+.hv-disco-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+@container (min-width: 520px) { .hv-disco-grid { grid-template-columns: 1fr 1fr; } }
+.hv-disco-item { display: flex; gap: 10px; align-items: flex-start; min-width: 0; padding: 6px; border-radius: 8px; background: var(--hv-bg-soft); border: 1px solid var(--hv-border); }
+.hv-disco-cover { flex: none; width: 64px; height: 64px; object-fit: cover; border-radius: 6px; cursor: pointer; background: var(--hv-bg-soft); border: 1px solid var(--hv-border); }
+.hv-disco-cover.is-missing { display: flex; align-items: center; justify-content: center; color: var(--text-faint); }
+.hv-disco-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hv-disco-title { font-weight: 600; line-height: 1.3; }
+.hv-disco-meta { font-size: var(--font-ui-smaller); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.hv-disco-kurz { font-size: var(--font-ui-smaller); color: var(--text-muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Track list (code block trackliste) */
+.hv-trk-wrap { container-type: inline-size; padding: 0 14px 12px; overflow-x: auto; }
+.hv-root table.hv-trk-table { width: 100%; margin: 0; border-collapse: collapse; font-size: var(--font-ui-small); }
+.hv-root .hv-trk-table th { border: 0; text-align: left; font-size: var(--font-ui-smaller); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); padding: 4px 8px; border-bottom: 1px solid var(--hv-border); }
+.hv-root .hv-trk-table td { border: 0; padding: 4px 8px; vertical-align: top; border-bottom: 1px solid var(--hv-border); }
+.hv-root .hv-trk-table tr:last-child td { border-bottom: none; }
+.hv-trk-table .hv-trk-nr { width: 2.4em; color: var(--text-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hv-trk-title { font-weight: 500; }
+.hv-trk-missing { color: var(--text-muted); text-decoration: underline dotted rgb(var(--color-red-rgb)); }
+.hv-root .hv-trk-section td { padding: 10px 8px 4px; background: var(--hv-tint); }
+.hv-trk-section-title { font-weight: 700; color: var(--hv-ink); letter-spacing: 0.04em; }
+.hv-trk-section-text { margin-left: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.hv-root .hv-trk-table td.is-empty { color: var(--text-faint); }
+@container (max-width: 480px) {
+  .hv-trk-table thead { display: none; }
+  .hv-trk-table, .hv-trk-table tbody { display: block; }
+  .hv-trk-table tr.hv-trk-song { display: grid; grid-template-columns: 2.4em 1fr; padding: 4px 0; border-bottom: 1px solid var(--hv-border); }
+  .hv-trk-table tr.hv-trk-song:last-child { border-bottom: none; }
+  .hv-trk-table tr.hv-trk-section { display: block; }
+  .hv-trk-table tr.hv-trk-section td { display: block; }
+  .hv-root .hv-trk-table tr.hv-trk-song td { border-bottom: none; padding: 1px 4px; }
+  .hv-trk-table tr.hv-trk-song td:nth-child(n+3) { grid-column: 2; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+  .hv-trk-table tr.hv-trk-song td:nth-child(n+3)::before { content: attr(data-label) ": "; color: var(--text-faint); }
+  .hv-trk-table tr.hv-trk-song td.is-empty { display: none; }
+}
 .hv-lyr { --hv-c: var(--color-pink); --hv-c-rgb: var(--color-pink-rgb); padding: 0; }
 .hv-pe-img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: var(--hv-bg-soft); border-bottom: 1px solid var(--hv-border); }
 .hv-pe-img.is-clickable { cursor: zoom-in; }
@@ -2202,10 +2241,12 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-side-col > .hv-pe-root + .hv-root { margin-top: var(--size-4-4); }
 
 /* Album profile (frontmatter albumkarte): square cover and the track list. */
-.hv-al .hv-al-cover { aspect-ratio: 1 / 1; object-fit: cover; }
+/* The cover is always square and stays inside the card (inset, own frame). */
+.hv-al .hv-al-cover { box-sizing: border-box; display: block; width: calc(100% - 24px); height: auto; max-width: none; margin: 12px 12px 0; aspect-ratio: 1 / 1; object-fit: cover; border: 1px solid var(--hv-border); border-radius: 8px; }
+.hv-al .hv-al-cover.is-missing { display: flex; }
 @container (min-width: 560px) {
 	.hv-al.is-top { grid-template-columns: 220px minmax(0, 1fr); }
-	.hv-al.is-top > .hv-al-cover { height: auto; aspect-ratio: 1 / 1; align-self: start; min-height: 0; border-bottom: 1px solid var(--hv-border); }
+	.hv-al.is-top > .hv-al-cover { height: auto; aspect-ratio: 1 / 1; align-self: start; min-height: 0; margin: 12px 0 12px 12px; width: calc(100% - 12px); border: 1px solid var(--hv-border); }
 }
 .hv-al-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--font-ui-small); }
 .hv-al-track { display: flex; align-items: baseline; gap: 8px; min-width: 0; }

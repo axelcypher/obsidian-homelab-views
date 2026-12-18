@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { core, y } from "./helpers.mjs";
 
-const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock, parseAlbum, albumTracks, parseImagePrompt } = core;
+const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock, parseAlbum, albumTracks, parseImagePrompt, discography, parseDiscography, parseTracklist, releaseKey, showDate } = core;
 
 describe("persona", () => {
 	test("reads the profile with image, voice, colours and album link", () => {
@@ -239,5 +239,95 @@ seed: 4
 	test("an empty block is an error", () => {
 		const { issues } = parseImagePrompt(null, "  ");
 		assert.ok(issues.some((i) => i.severity === "error"));
+	});
+});
+
+describe("diskografie", () => {
+	const rel = (path, raw, extra = {}) => ({ path, name: path.split("/").pop().replace(/\.md$/, ""), album: parseAlbum(raw).album, songs: 3, ...extra });
+
+	test("albumkarte knows typ and erschienen", () => {
+		const { album, issues } = parseAlbum({ titel: "Glow", typ: "Single", erschienen: new Date("2026-12-20T00:00:00Z") });
+		assert.equal(album.typ, "single");
+		assert.equal(album.erschienen, "2026-12-20");
+		assert.equal(issues.length, 0);
+		assert.equal(parseAlbum({ titel: "X" }).album.typ, "album");
+		assert.equal(releaseKey("LP"), "album");
+		const odd = parseAlbum({ titel: "X", typ: "Hörspiel" });
+		assert.equal(odd.album.typ, "Hörspiel");
+		assert.equal(odd.issues[0].severity, "warning");
+		assert.equal(showDate("2026-12-20"), "20.12.2026");
+		assert.equal(showDate("2026"), "2026");
+	});
+
+	test("groups the releases of one performer by kind and date", () => {
+		const releases = [
+			rel("A/_Album LIGHTSICK.md", { titel: "LIGHTSICK", interpret: "[[Akari Kills]]" }, { interpretPath: "A/Akari Kills.md" }),
+			rel("A/_Single Glow.md", { titel: "Glow", typ: "single", interpret: "[[Akari Kills]]", erschienen: "2027-01-10" }, { interpretPath: "A/Akari Kills.md" }),
+			rel("A/_Single Ash.md", { titel: "Ash", typ: "single", interpret: "[[Akari Kills]]", erschienen: "2026-12-01" }, { interpretPath: "A/Akari Kills.md" }),
+			rel("A/_Single Later.md", { titel: "Later", typ: "single", interpret: "[[Akari Kills]]" }, { interpretPath: "A/Akari Kills.md" }),
+			rel("M/_Album 8.md", { titel: "8 LIVES LEFT", interpret: "[[Mio Kurone]]" }, { interpretPath: "M/Mio Kurone.md" }),
+			rel("A/_EP Text.md", { titel: "Text", typ: "ep", interpret: "Akari Kills" }),
+		];
+		const groups = discography("A/Akari Kills.md", "Akari Kills", releases);
+		assert.deepEqual(groups.map((g) => g.label), ["Alben", "EPs", "Singles"]);
+		assert.deepEqual(groups[2].releases.map((r) => r.album.titel), ["Ash", "Glow", "Later"]);
+		assert.equal(discography("M/Mio Kurone.md", "Mio Kurone", releases).length, 1);
+	});
+
+	test("block options", () => {
+		assert.deepEqual(parseDiscography(null).block, { typen: [] });
+		const { block, issues } = parseDiscography({ interpret: "[[Mio Kurone]]", typen: ["Singles", "ep"] });
+		assert.equal(block.interpret, "Mio Kurone");
+		assert.deepEqual(block.typen, ["single", "ep"]);
+		assert.equal(issues.length, 0);
+	});
+});
+
+describe("trackliste", () => {
+	test("songs, sections and free columns in first-seen order", () => {
+		const { list, issues } = parseTracklist(
+			y(`
+- abschnitt: ACT I · THE INVITATION
+- song: "[[Static I]]"
+  Akt: I
+  Rolle: Sprachnachricht
+- song: "[[Dead Air]]"
+  Rolle: Einsamkeit
+  Dauer: "2:34"
+- abschnitt: ACT II
+  text: Konditionierung
+- "[[Porchlight]]"
+`),
+		);
+		assert.equal(issues.length, 0);
+		assert.deepEqual(list.spalten, ["Akt", "Rolle", "Dauer"]);
+		assert.equal(list.rows.length, 5);
+		assert.deepEqual(list.rows[0], { kind: "abschnitt", text: "ACT I · THE INVITATION", extra: undefined });
+		assert.equal(list.rows[1].nr, "1");
+		assert.equal(list.rows[1].link, "Static I");
+		assert.equal(list.rows[2].cells.Dauer, "2:34");
+		assert.equal(list.rows[3].extra, "Konditionierung");
+		assert.equal(list.rows[4].nr, "3");
+	});
+
+	test("spalten fixes order and choice, nr and titel override", () => {
+		const { list, issues } = parseTracklist({
+			titel: "LIGHTSICK",
+			spalten: ["Rolle", "Akt"],
+			tracks: [{ song: "[[Lightsick|LIGHTSICK]]", nr: "14", Akt: "IV", Rolle: "Erkenntnis", Notiz: "x" }, { song: "Bonus", titel: "Bonus Track" }],
+		});
+		assert.deepEqual(list.spalten, ["Rolle", "Akt"]);
+		assert.equal(list.rows[0].title, "LIGHTSICK");
+		assert.equal(list.rows[0].nr, "14");
+		assert.equal(list.rows[1].title, "Bonus Track");
+		assert.equal(list.rows[1].link, undefined);
+		assert.equal(list.rows[1].nr, "2");
+		assert.deepEqual(issues.map((i) => [i.field, i.severity]), [["trackliste.Notiz", "warning"]]);
+	});
+
+	test("errors for entries without song", () => {
+		const { issues } = parseTracklist([{ Akt: "I" }, 5]);
+		assert.equal(issues.length, 2);
+		assert.ok(issues.every((i) => i.severity === "error"));
 	});
 });

@@ -8,7 +8,7 @@ import { Checker, Issue, Raw, isObject, show } from "./check";
 import { linkName } from "./monitoring";
 
 export const PERSONA_KEY = "persona";
-export const SONG_BLOCKS = ["suno", "lyrics", "bildprompt"] as const;
+export const SONG_BLOCKS = ["suno", "lyrics", "bildprompt", "diskografie", "trackliste"] as const;
 
 /** One line of the profile: label and text. */
 export type PersonaLine = [label: string, text: string];
@@ -172,6 +172,10 @@ export const ALBUM_KEY = "albumkarte";
 
 export interface Album {
 	titel: string;
+	/** Kind of release, key from RELEASE_TYPES or free text (default album) */
+	typ: string;
+	/** Release date as written (2026-12-16, 2026 …) */
+	erschienen?: string;
 	/** Persona note (link target) or plain text */
 	interpret?: { text: string; link?: string };
 	/** Link target of the cover image (without [[ ]]) */
@@ -191,7 +195,7 @@ export interface ParsedAlbum {
 	issues: Issue[];
 }
 
-const ALBUM_FIELDS = ["titel", "interpret", "cover", "kurz", "konzept", "status", "farben", "zitat", "links", "weitere"];
+const ALBUM_FIELDS = ["titel", "typ", "erschienen", "interpret", "cover", "kurz", "konzept", "status", "farben", "zitat", "links", "weitere"];
 
 function colors(c: Checker, f: unknown): PersonaColor[] {
 	const out: PersonaColor[] = [];
@@ -206,6 +210,38 @@ function colors(c: Checker, f: unknown): PersonaColor[] {
 	return out;
 }
 
+/** Kinds of release, in the order the discography lists them. */
+export const RELEASE_TYPES = [
+	{ key: "album", label: "Album", group: "Alben", alias: ["lp", "studioalbum", "alben"] },
+	{ key: "ep", label: "EP", group: "EPs", alias: ["eps", "mini-album"] },
+	{ key: "single", label: "Single", group: "Singles", alias: ["singles"] },
+	{ key: "compilation", label: "Compilation", group: "Compilations", alias: ["kompilation", "sampler", "best-of"] },
+	{ key: "live", label: "Live", group: "Live", alias: ["livealbum", "live-album"] },
+	{ key: "remix", label: "Remix", group: "Remixe", alias: ["remixe", "remixes"] },
+	{ key: "demo", label: "Demo", group: "Demos", alias: ["demos"] },
+] as const;
+
+export function releaseKey(v: string): string {
+	const k = v.trim().toLowerCase();
+	return RELEASE_TYPES.find((t) => t.key === k || (t.alias as readonly string[]).includes(k))?.key ?? v.trim();
+}
+
+/** Label of a release kind for badges (unknown kinds as written). */
+export function releaseLabel(typ: string): string {
+	return RELEASE_TYPES.find((t) => t.key === typ)?.label ?? typ;
+}
+
+/** YAML dates come as Date objects from some parsers; keep them as YYYY-MM-DD. */
+function dateText(v: unknown): string | undefined {
+	return v instanceof Date && !isNaN(v.getTime()) ? v.toISOString().slice(0, 10) : undefined;
+}
+
+/** 2026-12-16 → 16.12.2026, anything else as written. */
+export function showDate(v: string): string {
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim());
+	return m ? `${m[3]}.${m[2]}.${m[1]}` : v;
+}
+
 export function parseAlbum(raw: unknown): ParsedAlbum {
 	const issues: Issue[] = [];
 	const c = new Checker(issues, ALBUM_KEY);
@@ -217,8 +253,14 @@ export function parseAlbum(raw: unknown): ParsedAlbum {
 	const titel = text(c, raw, "titel", true);
 	const cover = text(c, raw, "cover");
 	const interpret = text(c, raw, "interpret");
+	const typRaw = text(c, raw, "typ");
+	const typ = typRaw ? releaseKey(typRaw) : "album";
+	if (typRaw && !RELEASE_TYPES.some((t) => t.key === typ))
+		c.warn("typ", `unbekannte Art „${typRaw}“; bekannt: ${RELEASE_TYPES.map((t) => t.key).join(", ")}`);
 	const album: Album = {
 		titel: titel ?? "Album",
+		typ,
+		erschienen: dateText(raw.erschienen) ?? text(c, raw, "erschienen"),
 		interpret: interpret ? wikiValue(interpret) : undefined,
 		cover: cover ? wikiValue(cover).link ?? cover : undefined,
 		kurz: text(c, raw, "kurz"),
@@ -303,6 +345,201 @@ export function albumTracks(titel: string, albumNote: string, candidates: TrackC
 			status: plain(c.status),
 		};
 	});
+}
+
+/* ----------------------------------------------------------- diskografie */
+
+/** A note with an `albumkarte`, as the discography sees it. */
+export interface Release {
+	path: string;
+	/** File name without .md */
+	name: string;
+	album: Album;
+	/** Path of the note the album's `interpret` link resolves to */
+	interpretPath?: string;
+	/** Number of songs found for it */
+	songs: number;
+}
+
+export interface ReleaseGroup {
+	typ: string;
+	label: string;
+	releases: Release[];
+}
+
+/**
+ * The releases of one performer, grouped by kind (order of RELEASE_TYPES, unknown kinds
+ * after them), each group by release date (undated last), then title.
+ */
+export function discography(personaPath: string, personaName: string, releases: Release[]): ReleaseGroup[] {
+	const names = new Set([norm(personaName), norm(personaPath.split("/").pop()?.replace(/\.md$/i, "") ?? "")]);
+	const mine = releases.filter((r) => {
+		if (r.interpretPath) return r.interpretPath === personaPath;
+		const i = r.album.interpret;
+		return !!i && (names.has(norm(i.text)) || (!!i.link && names.has(norm(i.link.split("/").pop() ?? ""))));
+	});
+	const groups = new Map<string, Release[]>();
+	for (const r of mine) {
+		const list = groups.get(r.album.typ) ?? [];
+		list.push(r);
+		groups.set(r.album.typ, list);
+	}
+	const known = RELEASE_TYPES.map((t) => t.key as string);
+	const keys = [...groups.keys()].sort((a, b) => {
+		const [ia, ib] = [known.indexOf(a), known.indexOf(b)];
+		return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, "de");
+	});
+	const sortKey = (r: Release) => {
+		const d = r.album.erschienen?.trim();
+		if (!d) return "";
+		const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(d);
+		return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : d;
+	};
+	return keys.map((typ) => ({
+		typ,
+		label: RELEASE_TYPES.find((t) => t.key === typ)?.group ?? typ,
+		releases: groups.get(typ)!.sort((a, b) => {
+			const [ka, kb] = [sortKey(a), sortKey(b)];
+			if (!ka !== !kb) return ka ? -1 : 1;
+			return (ka < kb ? -1 : ka > kb ? 1 : 0) || a.album.titel.localeCompare(b.album.titel, "de");
+		}),
+	}));
+}
+
+/** Options of the code block `diskografie` (all optional). */
+export interface DiscographyBlock {
+	/** Link target of the persona note (default: the note the block stands in) */
+	interpret?: string;
+	/** Only these kinds */
+	typen: string[];
+}
+
+export function parseDiscography(raw: unknown): { block: DiscographyBlock; issues: Issue[] } {
+	const issues: Issue[] = [];
+	const c = new Checker(issues, "diskografie");
+	const block: DiscographyBlock = { typen: [] };
+	if (raw === null || raw === undefined) return { block, issues };
+	if (!isObject(raw)) {
+		c.wrongType("", "leer oder ein Objekt mit interpret, typen", raw);
+		return { block, issues };
+	}
+	c.unknownKeys(raw, ["interpret", "typen"]);
+	const i = text(c, raw, "interpret");
+	if (i) block.interpret = wikiValue(i).link ?? i;
+	const t = raw.typen;
+	if (typeof t === "string") block.typen = t.split(",").map((x) => releaseKey(x)).filter(Boolean);
+	else if (Array.isArray(t)) block.typen = t.filter((x) => typeof x === "string" && x.trim()).map((x) => releaseKey(x as string));
+	else if (t !== undefined && t !== null) c.wrongType("typen", "eine Liste wie [album, single]", t);
+	return { block, issues };
+}
+
+/* ------------------------------------------------------------ trackliste */
+
+/** A row of the code block `trackliste`: a song or a section heading (act, side …). */
+export type TracklistRow =
+	| { kind: "abschnitt"; text: string; extra?: string }
+	| {
+			kind: "song";
+			nr: string;
+			/** Shown title */
+			title: string;
+			/** Link target of the song note */
+			link?: string;
+			/** Free columns: name → value */
+			cells: Record<string, string>;
+	  };
+
+export interface Tracklist {
+	titel?: string;
+	/** Free columns in display order */
+	spalten: string[];
+	rows: TracklistRow[];
+}
+
+const TRACK_RESERVED = ["song", "nr", "titel", "abschnitt", "text"];
+
+function cellText(v: unknown): string | undefined {
+	if (v === null || v === undefined) return undefined;
+	if (typeof v === "string") return v.trim() || undefined;
+	if (typeof v === "number" || typeof v === "boolean") return String(v);
+	const d = dateText(v);
+	if (d) return d;
+	if (Array.isArray(v)) return v.map((x) => cellText(x)).filter(Boolean).join(", ") || undefined;
+	return undefined;
+}
+
+/**
+ * Parses a `trackliste` block: a list (or `tracks:` with `spalten:` and `titel:`) of
+ * songs (`song`, optional `nr`, `titel`, any further keys = columns) and sections
+ * (`abschnitt`, optional `text`). Columns appear in the order of `spalten`, else in
+ * the order they first occur; `nr` counts the songs unless given.
+ */
+export function parseTracklist(raw: unknown): { list: Tracklist; issues: Issue[] } {
+	const issues: Issue[] = [];
+	const c = new Checker(issues, "trackliste");
+	const list: Tracklist = { spalten: [], rows: [] };
+	let entries: unknown;
+	let fixed: string[] | undefined;
+	if (Array.isArray(raw)) entries = raw;
+	else if (isObject(raw)) {
+		c.unknownKeys(raw, ["titel", "spalten", "tracks"]);
+		list.titel = text(c, raw, "titel");
+		const sp = raw.spalten;
+		if (typeof sp === "string") fixed = sp.split(",").map((x) => x.trim()).filter(Boolean);
+		else if (Array.isArray(sp)) fixed = sp.map((x) => cellText(x)).filter((x): x is string => !!x);
+		else if (sp !== undefined && sp !== null) c.wrongType("spalten", "eine Liste wie [Akt, Rolle]", sp);
+		entries = raw.tracks;
+		if (entries === undefined) c.missing("tracks");
+	} else {
+		c.wrongType("", "eine Liste von Songs oder ein Objekt mit tracks", raw);
+		return { list, issues };
+	}
+	if (entries !== undefined && !Array.isArray(entries)) {
+		c.wrongType("tracks", "eine Liste", entries);
+		return { list, issues };
+	}
+	const seen: string[] = [];
+	let count = 0;
+	((entries as unknown[]) ?? []).forEach((e, i) => {
+		const f = `[${i}]`;
+		if (typeof e === "string" && e.trim()) {
+			const v = wikiValue(e);
+			count++;
+			list.rows.push({ kind: "song", nr: String(count), title: v.text, link: v.link, cells: {} });
+			return;
+		}
+		if (!isObject(e)) {
+			c.wrongType(f, "ein Song (song: …) oder ein Abschnitt (abschnitt: …)", e);
+			return;
+		}
+		const ab = cellText(e.abschnitt);
+		if (ab) {
+			list.rows.push({ kind: "abschnitt", text: ab, extra: cellText(e.text) });
+			for (const k of Object.keys(e)) if (k !== "abschnitt" && k !== "text") c.warn(`${f}.${k}`, "bei einem Abschnitt nicht genutzt");
+			return;
+		}
+		const song = cellText(e.song);
+		if (!song) {
+			c.missing(`${f}.song`, " (oder abschnitt)");
+			return;
+		}
+		const v = wikiValue(song);
+		count++;
+		const nrGiven = cellText(e.nr);
+		const cells: Record<string, string> = {};
+		for (const [k, val] of Object.entries(e)) {
+			if (TRACK_RESERVED.includes(k)) continue;
+			const t = cellText(val);
+			if (val !== null && val !== undefined && t === undefined) c.wrongType(`${f}.${k}`, "Text", val);
+			if (t === undefined) continue;
+			cells[k] = t;
+			if (!seen.includes(k)) seen.push(k);
+		}
+		list.rows.push({ kind: "song", nr: nrGiven ?? String(count), title: cellText(e.titel) ?? v.text, link: v.link, cells });
+	});
+	list.spalten = fixed ?? seen;
+	if (fixed) for (const k of seen) if (!fixed.includes(k)) c.warn(k, "Spalte steht nicht in spalten und wird nicht angezeigt");
+	return { list, issues };
 }
 
 /* ------------------------------------------------------------ bildprompt */
