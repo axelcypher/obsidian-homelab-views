@@ -376,7 +376,7 @@ describe("lyrics structure", () => {
 		assert.equal(s.stanzas[0].section, "Intro");
 		assert.deepEqual(s.stanzas[1].tags, ["[Verse 1]", "[Soft whisper]"]);
 		assert.equal(s.stanzas[1].section, "Verse 1");
-		assert.deepEqual(s.stanzas[1].lines[1], { text: "Six. Five.", raw: "Six. [glitch] Five." });
+		assert.deepEqual(s.stanzas[1].lines[1], { text: "Six. Five.", raw: "Six. [glitch] Five.", at: s.stanzas[1].lines[1].at });
 		assert.equal(s.stanzas[2].section, undefined);
 		assert.deepEqual(s.end, ["[End]"]);
 		assert.deepEqual(s.stanzas.map((st) => st.lines.map((l) => l.text).join("\n")), lyricsStanzas(text));

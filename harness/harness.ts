@@ -31,7 +31,8 @@ import { renderNavPanel, expandTo, NavState } from "../src/nav/render";
 import { parseTable, tableKind, tableOptions } from "../src/model/tables";
 import { renderTable } from "../src/render/tables";
 import { ALBUM_KEY, PERSONA_KEY, Release, albumTracks, discography, findCodeBlocks, findLyrics, parseAlbum, parseImagePrompt, parsePersona, parseSuno, parseTracklist } from "../src/model/song";
-import { renderAlbum, renderDiscography, renderImagePrompt, renderLyrics, renderPersona, renderSuno, renderTracklist } from "../src/render/song";
+import { renderAlbum, renderAnnotationsBlock, renderDiscography, renderImagePrompt, renderLyrics, renderPersona, renderSuno, renderTracklist } from "../src/render/song";
+import { parseLyricsNotes } from "../src/model/annotations";
 
 declare const __RECORDS__: NoteRecord[];
 declare const __TREES__: { path: string; source: string }[];
@@ -128,6 +129,7 @@ const ICONS: Record<string, string> = {
 	image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
 	"list-music": '<path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/>',
 	library: '<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',
+	"message-square-text": '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>',
 	"disc-3": '<circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/>',
 	"audio-waveform": '<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/>',
 	"mic-vocal": '<path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2-2.072-.356-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/>',
@@ -547,7 +549,54 @@ else if (view.startsWith("persona-")) {
 	header("Beispiel-Song", [["tags", "musik · lyrics · suno · beispiel"], ["status", "entwurf"]]);
 	const md = el(sizer, "div", "markdown-rendered");
 	el(md, "h2", { text: "Lyrics" });
-	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: true, reim: true, silben: true });
+	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: true, reim: true, silben: true, anmerkungen: false });
+} else if (view === "lyrics-anmerkungen") {
+	// The lyrics card with annotations, a manual section and manual rhymes, editable.
+	const note = __SONGS__.find((s) => s.path === "Beispiel-Song.md")!;
+	header("Beispiel-Song", [["tags", "musik · lyrics · suno · beispiel"], ["status", "entwurf"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "h2", { text: "Lyrics" });
+	const { notes } = parseLyricsNotes(
+		yaml.load(`
+anmerkungen:
+  - id: a1
+    zeile: That nobody sells
+    stelle: nobody sells
+    art: vorschlag
+    ersatz: no one can sell
+    notiz: klingt runder
+    status: offen
+    datum: 2026-12-18
+  - id: a2
+    zeile: Between the weather report
+    art: kommentar
+    notiz: Silben zu viel für die Melodie
+    status: offen
+  - id: a3
+    zeile: Why do you stay?
+    stelle: stay
+    art: vorschlag
+    ersatz: stay awake
+    status: offen
+    von: claude
+  - id: a4
+    zeile: Good night.
+    art: kommentar
+    notiz: lieber flüstern
+    status: erledigt
+gliederung:
+  - zeile: Nine, eight, seven
+    teil: Countdown
+reime:
+  - zeile: Lost the signal
+    reim: "-"
+`),
+	);
+	const log = (...a: unknown[]) => console.log("[edit]", ...a);
+	const edit = { annotate: log, edit: log, accept: log, setStatus: log, section: log, rhyme: log };
+	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: false, reim: true, silben: false, anmerkungen: true }, undefined, notes, edit);
+	el(md, "h2", { text: "Anmerkungen" });
+	renderAnnotationsBlock(el(md, "div", "block-language-annotationen"), notes, [], true, env);
 } else if (view === "song" || view === "song-open" || view === "song-side") {
 	// suno and lyrics blocks of Beispiel-Song.md, as the plugin's SongBlock renders them.
 	const note = __SONGS__.find((s) => s.path === "Beispiel-Song.md")!;

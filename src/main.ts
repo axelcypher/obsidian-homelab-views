@@ -26,8 +26,9 @@ import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
-import { ALBUM_KEY, PERSONA_KEY, SONG_BLOCKS, discography, findCodeBlocks, parseAlbum, parseDiscography, parseImagePrompt, parsePersona, parseSuno, parseTracklist, sameBlock } from "./model/song";
-import { LYRICS_VIEW_OFF, LyricsView, renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
+import { ALBUM_KEY, PERSONA_KEY, SONG_BLOCKS, discography, findCodeBlocks, findLyrics, parseAlbum, parseDiscography, parseImagePrompt, parsePersona, parseSuno, parseTracklist, sameBlock } from "./model/song";
+import { LYRICS_VIEW_OFF, LyricsView, renderAnnotationsBlock, renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
+import { lyricsEditor, readLyricsNotes } from "./lyrics-edit";
 import { SongTexts, collectReleases, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
 
 const HOVER_SOURCE = "axlc-homelab-views";
@@ -514,7 +515,7 @@ const LYRICS_VIEW_KEY = "homelab-views:lyrics-view";
 function lyricsView(): LyricsView {
 	try {
 		const v = JSON.parse(window.localStorage.getItem(LYRICS_VIEW_KEY) ?? "{}") as Partial<LyricsView>;
-		return { gliederung: v.gliederung === true, metatags: v.metatags === true, reim: v.reim === true, silben: v.silben === true };
+		return { gliederung: v.gliederung === true, metatags: v.metatags === true, reim: v.reim === true, silben: v.silben === true, anmerkungen: v.anmerkungen === true };
 	} catch {
 		return { ...LYRICS_VIEW_OFF };
 	}
@@ -604,13 +605,34 @@ class SongBlock extends MarkdownRenderChild {
 						// An invalid suno block shows its own error; the lyrics card goes on without persona.
 					}
 				}
-				renderLyrics(fresh, this.source, songTitle, env, persona, lyricsView(), (v) => {
+				// Annotations and manual sections/rhymes: from the note's annotationen block; editable
+				// only on the note's first lyrics block (the one they belong to).
+				const { notes, issues } = text !== undefined ? readLyricsNotes(text) : readLyricsNotes("");
+				const first = text !== undefined ? findLyrics(text) : undefined;
+				const editable = first !== undefined && sameBlock(first, this.source);
+				const saveView = (v: LyricsView) => {
 					try {
 						window.localStorage.setItem(LYRICS_VIEW_KEY, JSON.stringify(v));
 					} catch {
 						// Storage unavailable: the choice only holds until the next redraw.
 					}
-				});
+				};
+				renderLyrics(
+					fresh,
+					this.source,
+					songTitle,
+					env,
+					persona,
+					lyricsView(),
+					saveView,
+					editable ? notes : undefined,
+					editable ? lyricsEditor(this.plugin.app, this.sourcePath, this.source) : undefined,
+					editable ? issues : [],
+				);
+			} else if (this.kind === "annotationen") {
+				const text = await this.noteText(this.sourcePath);
+				const { notes, issues } = readLyricsNotes(text ?? "");
+				renderAnnotationsBlock(fresh, notes, issues, text !== undefined && findLyrics(text) !== undefined, env);
 			} else if (this.kind === "diskografie") {
 				this.renderDiscography(fresh);
 			} else if (this.kind === "trackliste") {

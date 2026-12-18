@@ -574,7 +574,7 @@ and groups).
 
 ## Songs and personas
 
-For the song texts of the project Raptured Drum (Suno). Seven cards, one lyrics text:
+For the song texts of the project Raptured Drum (Suno). Eight cards, one lyrics text:
 
 - **`persona`** (frontmatter of the persona note): profile with picture (`bild: "[[….png]]"`), name,
   original spelling, concept, short line, nickname, fans, age, voice (`stimme.clean`, `stimme.scream`, more
@@ -629,6 +629,23 @@ For the song texts of the project Raptured Drum (Suno). Seven cards, one lyrics 
   coloured letter) and **Silben** the syllable count per line (right). Rhyme and syllables are estimates from the spelling
   (English rules: vowel groups, silent e, -es/-ed, common exceptions); backing vocals in round brackets
   do not count unless the whole line is one. The choices are remembered for all lyrics cards.
+  **Anmerkungen** shows annotations: select words of a line (in the reading view) and pick
+  *Kommentar* (a note) or *Vorschlag* (a replacement text). Marked passages are underlined (comments
+  yellow, suggestions blue with the replacement after them), a counter stands at the line, and the list
+  under the text has *Übernehmen* (writes the replacement into the lyrics block; metatags around the
+  passage stay, a passage through a tag is refused), *Verwerfen*/*Erledigt* and *Bearbeiten*; done ones
+  stay folded as history. With **Gliederung** or **Reim** on, a click on a section label (or the faint
+  „+ Teil“ of a stanza without one) or on a rhyme letter sets it by hand („Kein Teil“, „Reimt nicht“,
+  „Automatisch“ resets). All of this is stored in the note's **`annotationen`** block, never in the
+  metatags; editing works on the note's first `lyrics` block.
+- **`annotationen`** (code block, YAML, created under `## Anmerkungen` at the end of the note on the first
+  change): `anmerkungen` (list: `id`, `zeile` = the line as the card shows it, `nr` = which occurrence of
+  that line, default 1, `stelle` = marked passage, missing = whole line, `treffer` = which occurrence of
+  the passage in the line, `art` kommentar/vorschlag, `notiz`, `ersatz`, `status`
+  offen/übernommen/erledigt/verworfen, `datum`, `von`), `gliederung` (`zeile` = first line of the stanza,
+  `teil`, empty = no section) and `reime` (`zeile`, `reim` = letter or `-`); without `nr` a manual
+  setting applies to every occurrence of the line. If a line changed, an annotation is found by its
+  passage; if that is gone too, the list says so. The block itself shows a short summary.
 
 Both blocks re-render when the note (or the linked lyrics or persona note) changes.
 
