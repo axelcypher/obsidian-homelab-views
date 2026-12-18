@@ -2311,9 +2311,12 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-sg-tag { padding: 0 3px; border-radius: 4px; background: var(--hv-tint); color: var(--hv-ink); }
 .hv-sg-actions { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 .hv-lyr-body { container-type: inline-size; padding: 16px 20px 4px; border-top: 1px solid var(--hv-border); }
-.hv-lyr-stanza { margin: 0 0 14px; font-size: var(--font-text-size); line-height: 1.6; break-inside: avoid; user-select: text; }
+/* Stanzas are divs with their own spacing: no paragraph margins of the theme, nothing above the first line. */
+.hv-root .hv-lyr-stanza { margin: 0 0 14px; padding: 0; font-size: var(--font-text-size); line-height: 1.6; break-inside: avoid; user-select: text; }
 /* One line of the lyrics card; rhyme letter and syllables only while switched on. */
 .hv-lyr-line { display: flex; align-items: baseline; gap: 8px; }
+.hv-root .hv-lyr-cols > .hv-lyr-stanza:first-child { margin-top: 0; }
+.hv-lyr:not(.show-metatags) .hv-lyr-cols > .hv-lyr-end { display: none; }
 .hv-lyr-text { flex: 1; min-width: 0; }
 .hv-lyr-rhyme, .hv-lyr-syl { display: none; flex: none; user-select: none; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .hv-lyr.show-reim .hv-lyr-rhyme { display: inline-block; width: 1.4em; text-align: center; border-radius: 4px; }

@@ -581,7 +581,7 @@ export function renderLyrics(
 	const analysis = lyricsAnalysis(structure.stanzas.map((st) => st.lines.map((l) => l.text).join("\n")));
 	const tagLine = (p: HTMLElement, tag: string) => el(p, "span", { cls: "hv-lyr-tag", text: tag });
 	structure.stanzas.forEach((st, i) => {
-		const p = el(cols, "p", "hv-lyr-stanza");
+		const p = el(cols, "div", "hv-lyr-stanza");
 		if (st.section) el(p, "span", { cls: "hv-lyr-section", text: st.section, attr: { "aria-hidden": "true" } });
 		for (const tag of st.tags) tagLine(p, tag);
 		st.lines.forEach((tl, j) => {
@@ -603,7 +603,7 @@ export function renderLyrics(
 		});
 	});
 	if (structure.end.length) {
-		const p = el(cols, "p", "hv-lyr-stanza hv-lyr-end");
+		const p = el(cols, "div", "hv-lyr-stanza hv-lyr-end");
 		for (const tag of structure.end) tagLine(p, tag);
 	}
 	return root;
