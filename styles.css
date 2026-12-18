@@ -2407,6 +2407,40 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-lyr-notes-manual { font-size: var(--font-ui-smaller); color: var(--text-faint); }
 .hv-lyr.show-anmerkungen .hv-lyr-menu.is-open, .hv-lyr.show-klang .hv-lyr-menu.is-open { display: flex; position: absolute; z-index: 30; gap: 4px; padding: 4px; border-radius: 8px; background: var(--background-primary); border: 1px solid var(--hv-border-strong); box-shadow: var(--shadow-s); }
 .hv-root .hv-lyr-menu-btn { height: auto; padding: 3px 10px; font-size: var(--font-ui-small); }
+/* 1.28.0: time tags in the margin (with „Zeiten“). */
+.hv-lyr-time { display: none; flex: none; user-select: none; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.hv-lyr.show-zeiten .hv-lyr-time { display: inline-block; width: 4.6em; }
+.hv-lyr.show-zeiten .hv-lyr-tag { padding-left: calc(4.6em + 8px); }
+.hv-lyr.show-zeiten.show-reim .hv-lyr-tag { padding-left: calc(6.5em + 16px); }
+.hv-lyr-line.is-tap-next { background: rgba(var(--color-orange-rgb), 0.18); border-radius: 4px; }
+/* Take of the sung version. */
+.hv-lyr-take { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 12px; padding: 8px 10px; border-radius: 6px; font-size: var(--font-ui-small); color: var(--text-normal); background: rgba(var(--color-orange-rgb), 0.12); border: 1px solid rgba(var(--color-orange-rgb), 0.4); }
+/* Tapping times. */
+.hv-lyr-tap { display: none; }
+.hv-lyr-tap.is-on { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--hv-border-strong); }
+.hv-lyr-tap audio { width: 100%; }
+.hv-lyr-tap-info { font-size: var(--font-ui-small); color: var(--text-muted); }
+.hv-lyr-tap-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.hv-root .hv-lyr-tap-btn { min-width: 8em; }
+/* Abweichungen zum Prompt. */
+.hv-lyr-ghost { display: none; }
+.hv-lyr.show-abweichungen .hv-lyr-ghost { display: flex; color: var(--text-faint); text-decoration: line-through; padding-left: 4px; border-left: 3px solid var(--color-red); }
+.hv-lyr.show-abweichungen .hv-lyr-line.is-diff-neu { border-left: 3px solid var(--color-green); padding-left: 4px; }
+.hv-lyr.show-abweichungen .hv-lyr-line.is-diff-wiederholung { border-left: 3px solid var(--color-blue); padding-left: 4px; }
+.hv-lyr.show-abweichungen .hv-lyr-line[data-diff]::after { content: attr(data-diff); flex: none; align-self: center; margin-left: 6px; font-size: 10px; color: var(--text-faint); white-space: nowrap; }
+/* ⋯ actions. */
+.hv-lyr-more { font-weight: 700; letter-spacing: 0.05em; }
+.hv-root .hv-lyr-pop-item { display: block; width: 100%; height: auto; padding: 4px 8px; text-align: left; font-size: var(--font-ui-small); background: transparent; box-shadow: none; border: 0; border-radius: 4px; }
+.hv-root .hv-lyr-pop-item:hover { background: var(--background-modifier-hover); }
+/* The prompt inside the Suno card (with its own comments and suggestions). */
+.hv-lyr.is-prompt { --hv-c: var(--color-purple); --hv-c-rgb: var(--color-purple-rgb); }
+.hv-lyr.is-prompt .hv-lyr-bar { display: flex; justify-content: flex-end; margin: 0 0 6px; }
+.hv-lyr.is-prompt .hv-lyr-body { padding: 0; border-top: 0; }
+.hv-lyr.is-prompt .hv-lyr-stanza { font-size: var(--font-ui-small); }
+.hv-sg-stand { margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; background: var(--background-modifier-hover); color: var(--text-muted); }
+.hv-sg-stand.is-generiert { color: var(--color-green); background: rgba(var(--color-green-rgb), 0.14); }
+.hv-sg-stand.is-ueberarbeitet { color: var(--color-orange); background: rgba(var(--color-orange-rgb), 0.14); }
+.hv-sg-hint { margin-top: 8px; font-size: var(--font-ui-smaller); }
 /* Selection menu: only the actions of the layers that are on; one line or several. */
 .hv-lyr-menu-btn.for-ann, .hv-lyr-menu-btn.for-klang { display: none; }
 .hv-lyr.show-anmerkungen .hv-lyr-menu-btn.for-ann, .hv-lyr.show-klang .hv-lyr-menu-btn.for-klang { display: inline-flex; }

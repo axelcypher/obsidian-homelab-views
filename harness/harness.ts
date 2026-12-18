@@ -690,6 +690,58 @@ klang:
 	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log };
 	const tags = view === "lyrics-tags";
 	renderLyrics(el(md, "div", "block-language-lyrics"), text, "Nachtfahrt", env, "Rin Aokaze", { gliederung: true, metatags: false, reim: true, silben: false, anmerkungen: !tags, klang: !tags, betonung: !tags }, undefined, tags ? undefined : notes, edit);
+} else if (view === "lyrics-gesungen" || view === "suno-prompt") {
+	// 1.28.0: sung version (LRC times, take, differences to the prompt) and the prompt in the Suno card.
+	header("Nachtfahrt", [["tags", "musik · lyrics · beispiel"], ["status", "entwurf"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	const promptText = `[Verse 1 - close, dry]
+I drive until the engine's tired
+I wait until the radio dies
+[Whisper]
+Stay.
+
+[Hook]
+Not a single car is passing
+Not a single light is on
+Somebody look`;
+	const sung = `[00:12.40] I drive until the engine's tired
+[00:15.90] I wait until the radio dies
+[00:19.20] Stay.
+[00:21.00] (stay, stay)
+
+[00:24.10] Not a single car is passing
+[00:27.30] Not a single light is on
+[00:30.00] Not a single light is on`;
+	const log = (...a: unknown[]) => console.log("[edit]", ...a);
+	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log };
+	if (view === "lyrics-gesungen") {
+		el(md, "h2", { text: "Lyrics" });
+		const actions = { fromPrompt: log, toPrompt: log, importLrc: log, exportLrc: log, newTake: log, saveTimes: log };
+		renderLyrics(el(md, "div", "block-language-lyrics"), sung, "Nachtfahrt", env, "Rin Aokaze", { gliederung: false, metatags: false, reim: true, zeiten: true, abweichungen: true }, undefined, undefined, edit, [], {
+			prompt: promptText,
+			take: "a1b2",
+			chosenTake: "c3d4",
+			actions,
+			audioUrl: "data:audio/mpeg;base64,",
+			audioName: "Nachtfahrt take 2.mp3",
+		});
+	} else {
+		const { notes } = parseLyricsNotes(
+			yaml.load(`
+anmerkungen:
+  - id: a1
+    zeile: Somebody look
+    stelle: look
+    art: vorschlag
+    ersatz: look at me
+    status: offen
+`),
+		);
+		const { block, issues } = parseSuno({ style: "dark synth-pop, close female vocals", exclude: "male vocals", model: "v5", text: promptText, "text-stand": "generiert", "voice-id": "rin-v2", "take-id": "c3d4", referenz: "https://suno.com/song/c3d4" });
+		const box = el(md, "div", "block-language-suno");
+		renderSuno(box, block, issues, "Nachtfahrt", { text: promptText, own: true }, env, { name: "Rin Aokaze" }, { notes, issues: [], edit, view: { anmerkungen: true } }, { url: "https://suno.com/song/c3d4" });
+		box.querySelectorAll<HTMLDetailsElement>("details.hv-sg-lyrics").forEach((x) => (x.open = true));
+	}
 } else if (view === "lyrics-anmerkungen") {
 	// The lyrics card with annotations, a manual section and manual rhymes, editable.
 	const note = __SONGS__.find((s) => s.path === "Beispiel-Song.md")!;
