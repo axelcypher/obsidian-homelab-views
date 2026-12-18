@@ -5,7 +5,7 @@
  * the line text (plus which occurrence of it) and an excerpt of the line.
  */
 import { Issue, isObject } from "./check";
-import { LineSyllable, LyricsLine, LyricsStructure, lineStress, lyricsAnalysis, lyricsStructure, rhymeBase, stressPattern } from "./song";
+import { LYRIC_WORD, LineSyllable, LyricsLine, LyricsStructure, lineStress, lyricsAnalysis, lyricsStructure, rhymeBase, splitKey, stressPattern, syllableParts } from "./song";
 
 export const ANNOTATION_KINDS = ["kommentar", "vorschlag", "stilmittel"] as const;
 export type AnnotationKind = (typeof ANNOTATION_KINDS)[number];
@@ -59,7 +59,10 @@ export interface SoundGroup {
 export interface StressOverride {
 	zeile: string;
 	nr?: number;
-	muster: string;
+	/** x and / per syllable; missing = the guess (with `silben`) */
+	muster?: string;
+	/** Words split into syllables by hand, | between syllables (T|V; I've = one syllable) */
+	silben?: string[];
 	von?: string;
 }
 
@@ -89,7 +92,7 @@ export interface LyricsNotes {
 export const EMPTY_NOTES: LyricsNotes = { anmerkungen: [], gliederung: [], reime: [], klang: [], betonung: [] };
 
 /** Kinds of sound groups offered in the card (free text allowed). */
-export const SOUND_KINDS = ["Reim", "Binnenreim", "Assonanz", "Konsonanz", "Alliteration", "Lautwiederholung"];
+export const SOUND_KINDS = ["Reim", "Binnenreim", "unreiner Reim", "unbetonter Reim", "Assonanz", "Konsonanz", "Alliteration", "Lautfolge", "Lautwiederholung"];
 /** Stilmittel offered in the card (free text allowed). */
 export const DEVICE_KINDS = ["Anapher", "Epipher", "Parallelismus", "Alliteration", "Wortspiel", "Wiederaufnahme", "Steigerung", "Kontrast", "Satzabbruch", "Auflösung", "Metapher", "Wiederholung", "Callback"];
 
@@ -206,11 +209,17 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 	});
 	list("betonung").forEach((item, i) => {
 		const muster = isObject(item) ? (str(item.muster) ?? "").replace(/\s+/g, "") : "";
-		if (!isObject(item) || !str(item.zeile)?.trim() || !/^[x\/]+$/i.test(muster)) {
-			issues.push({ field: `annotationen.betonung[${i}]`, message: "Ein Eintrag braucht zeile und muster (x unbetont, / betont, je Silbe).", severity: "warning" });
+		const rawSilben = isObject(item) ? item.silben : undefined;
+		const silben = (Array.isArray(rawSilben) ? rawSilben.map((x) => str(x) ?? "") : (str(rawSilben) ?? "").split(/[\s,]+/))
+			.map((x) => x.trim())
+			.filter(Boolean);
+		if (!isObject(item) || !str(item.zeile)?.trim() || (!silben.length && !/^[x\/]+$/i.test(muster)) || (muster && !/^[x\/]+$/i.test(muster))) {
+			issues.push({ field: `annotationen.betonung[${i}]`, message: "Ein Eintrag braucht zeile und muster (x unbetont, / betont, je Silbe) oder silben (Wörter mit | zwischen den Silben, z. B. T|V).", severity: "warning" });
 			return;
 		}
-		const o: StressOverride = { zeile: str(item.zeile)!.trim(), muster: muster.toLowerCase() };
+		const o: StressOverride = { zeile: str(item.zeile)!.trim() };
+		if (muster) o.muster = muster.toLowerCase();
+		if (silben.length) o.silben = silben;
 		const nr = pos(item.nr);
 		if (nr) o.nr = nr;
 		const von = str(item.von)?.trim();
@@ -263,7 +272,8 @@ export function lyricsNotesData(n: LyricsNotes): Record<string, unknown> {
 		out.betonung = n.betonung.map((b) => {
 			const o: Record<string, unknown> = { zeile: b.zeile };
 			if (b.nr) o.nr = b.nr;
-			o.muster = b.muster;
+			if (b.silben?.length) o.silben = b.silben;
+			if (b.muster) o.muster = b.muster;
 			if (b.von) o.von = b.von;
 			return o;
 		});
@@ -402,6 +412,23 @@ export function anchorOf(lines: SongLine[], a: Pick<Annotation, "zeile" | "nr" |
 	return { line: idx, start: 0, end: text.length, whole: true };
 }
 
+/**
+ * The word around a passage of a sound group, split into the part before, the marked part and the part after
+ * (ceil|ing → before "ceil", part "ing"). Sound groups mark words or parts of words (syllables, letters);
+ * one word can belong to several groups at once.
+ */
+export function soundWord(lines: SongLine[], p: Passage): { before: string; part: string; after: string } | undefined {
+	const at = anchorOf(lines, p);
+	if (!at || at.whole) return undefined;
+	const text = lines[at.line].text;
+	const word = /[\p{L}\p{N}'’-]/u;
+	let s = at.start;
+	let e = at.end;
+	while (s > 0 && word.test(text[s - 1])) s--;
+	while (e < text.length && word.test(text[e])) e++;
+	return { before: text.slice(s, at.start), part: text.slice(at.start, at.end), after: text.slice(at.end, e) };
+}
+
 /* --------------------------------------------------------------- view model */
 
 export interface LineMark {
@@ -436,6 +463,8 @@ export interface AnnotatedLine extends LyricsLine {
 	/** x and / per syllable */
 	meter: string;
 	manualStress: boolean;
+	/** Syllables of some words split by hand (betonung.silben) */
+	manualSplit: boolean;
 	/** A pattern set by hand no longer fits the syllables (then the guess is shown) */
 	staleStress: boolean;
 	/** Same pattern as another line of the stanza: colour slot (0–5), else undefined */
@@ -478,7 +507,12 @@ export function annotateLyrics(text: string, notes: LyricsNotes = EMPTY_NOTES): 
 	const sectionOf = new Map<number, string>();
 	for (const o of notes.gliederung) for (const i of linesFor(lines, o.zeile, o.nr)) sectionOf.set(i, o.teil);
 	const stressOf = new Map<number, string>();
-	for (const o of notes.betonung) for (const i of linesFor(lines, o.zeile, o.nr)) stressOf.set(i, o.muster);
+	const splitsOf = new Map<number, string[]>();
+	for (const o of notes.betonung)
+		for (const i of linesFor(lines, o.zeile, o.nr)) {
+			if (o.muster) stressOf.set(i, o.muster);
+			if (o.silben?.length) splitsOf.set(i, o.silben);
+		}
 	const marks = new Map<number, LineMark[]>();
 	const orphans: string[] = [];
 	const devices: DeviceSpan[] = [];
@@ -519,12 +553,16 @@ export function annotateLyrics(text: string, notes: LyricsNotes = EMPTY_NOTES): 
 			const l = analysis[i][j];
 			const k = index++;
 			const manual = rhymeOf.get(k);
-			const guess = lineStress(tl.text);
+			const splits = splitsOf.get(k);
+			const guess = lineStress(tl.text, splits);
 			const set = stressOf.get(k);
 			const fits = set !== undefined && set.length === guess.length;
 			const stress = fits ? guess.map((sy, n) => ({ ...sy, stressed: set![n] === "/" })) : guess;
 			return {
 				...l,
+				// Syllables split by hand count in the margin too.
+				syllables: splits ? Math.max(0, l.syllables + guess.length - lineStress(tl.text).length) : l.syllables,
+				manualSplit: !!splits,
 				rhyme: manual ?? l.rhyme,
 				index: k,
 				nr: lines[k].nr,
@@ -659,11 +697,43 @@ export function setRhyme(notes: LyricsNotes, zeile: string, reim: string | undef
 	return { ...notes, reime };
 }
 
-/** Sets (or with undefined removes) the stress pattern of a line (every occurrence). */
+/** Sets (or with undefined removes) the stress pattern of a line (every occurrence); syllables split by hand stay. */
 export function setStress(notes: LyricsNotes, zeile: string, muster: string | undefined): LyricsNotes {
+	const old = notes.betonung.find((o) => o.zeile === zeile);
+	return setLineStress(notes, zeile, muster, old?.silben);
+}
+
+/** Sets the stress pattern and the syllables split by hand of a line; nothing left = entry removed. */
+export function setLineStress(notes: LyricsNotes, zeile: string, muster: string | undefined, silben: string[] | undefined): LyricsNotes {
+	const old = notes.betonung.find((o) => o.zeile === zeile);
 	const betonung = notes.betonung.filter((o) => o.zeile !== zeile);
-	if (muster !== undefined) betonung.push({ zeile, muster });
+	if (muster !== undefined || silben?.length) {
+		const o: StressOverride = { zeile };
+		if (old?.nr) o.nr = old.nr;
+		if (silben?.length) o.silben = silben;
+		if (muster !== undefined) o.muster = muster;
+		if (old?.von) o.von = old.von;
+		betonung.push(o);
+	}
 	return { ...notes, betonung };
+}
+
+/**
+ * Reads the syllables of a line typed by hand (words with | between syllables) against the line:
+ * the words whose split differs from the guess, or an error when the words do not match the line.
+ */
+export function syllableSplits(line: string, typed: string): { silben: string[] } | { error: string } {
+	const words = [...line.matchAll(LYRIC_WORD)].map((m) => m[0]);
+	const mine = [...typed.matchAll(/[A-Za-zÀ-ÖØ-öø-ÿ|]+(?:['’´`ʼ][A-Za-zÀ-ÖØ-öø-ÿ|]+)*/g)].map((m) => m[0].replace(/^\|+|\|+$/g, ""));
+	if (mine.length !== words.length || mine.some((w, i) => w.replace(/\|/g, "") !== words[i]))
+		return { error: "Die Wörter müssen zur Zeile passen; nur | zwischen Silben setzen oder entfernen." };
+	const silben: string[] = [];
+	mine.forEach((w, i) => {
+		const auto = syllableParts(words[i]).join("|");
+		const hand = w.replace(/\|+/g, "|");
+		if (hand !== auto && !silben.includes(hand)) silben.push(hand);
+	});
+	return { silben };
 }
 
 /** The passage of a line (clean-text range) as stored in a sound group. */

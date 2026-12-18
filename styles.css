@@ -2476,6 +2476,14 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-lyr-klang-chip { padding: 2px 8px; border-radius: 10px; font-size: var(--font-ui-smaller); }
 .hv-lyr-klang-words { color: var(--text-normal); }
 .hv-lyr.show-klang .hv-lyr-snd { border-bottom: 2px solid currentColor; border-radius: 2px; }
+/* Several sound groups on one word or part of it: one more underline per group below the first (1.29.0). */
+.hv-lyr.show-klang .hv-lyr-snd.is-multi { box-shadow: var(--hv-k-more); border-radius: 2px 2px 0 0; }
+.hv-lyr-klang-part { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.hv-lyr-choose { position: absolute; z-index: 20; display: flex; flex-direction: column; }
+.hv-lyr-choose .hv-lyr-pop-item { display: flex; align-items: center; gap: 6px; }
+.hv-lyr-choose-dot { width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--hv-k)); flex: none; }
+.hv-lyr.is-editable.show-betonung .hv-lyr-meter { cursor: pointer; }
+.hv-lyr.is-editable.show-betonung .hv-lyr-meter:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .hv-lyr.show-klang.is-editable .hv-lyr-snd { cursor: pointer; }
 .hv-lyr.show-klang .hv-lyr-snd.is-hot { outline: 2px solid currentColor; outline-offset: 1px; }
 .hv-lyr .hv-klang-0 { --hv-k: var(--color-pink-rgb); }
