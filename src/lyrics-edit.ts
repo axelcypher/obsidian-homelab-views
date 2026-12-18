@@ -21,7 +21,9 @@ import {
 	setCodeBlock,
 	setRhyme,
 	setSection,
+	setLineStress,
 	setStress,
+	syllableSplits,
 	songLines,
 	updateAnnotation,
 	updateSound,
@@ -435,11 +437,43 @@ export function lyricsEditor(app: App, path: string, shown: string, target: Edit
 			const line = shownLines[index];
 			if (!line || syllable < 0 || syllable >= meter.length) return;
 			const next = meter.slice(0, syllable) + (meter[syllable] === "/" ? "x" : "/") + meter.slice(syllable + 1);
-			const guess = stressPattern(lineStress(line.text));
 			void change(app, path, target, (notes, lyrics) => {
 				if (!lineAt(lyrics, index)) return stale;
+				const splits = notes.betonung.find((o) => o.zeile === line.text)?.silben;
+				const guess = stressPattern(lineStress(line.text, splits));
 				return { notes: setStress(notes, line.text, next === guess ? undefined : next) };
 			});
+		},
+		syllables(index, shownSplit, meter, manual) {
+			const line = shownLines[index];
+			if (!line) return;
+			const prefill = manual ? meter : "";
+			form(
+				"Silben und Betonung",
+				`„${line.text}“: | trennt Silben innerhalb eines Wortes, ohne | ist ein Wort eine Silbe (z. B. T|V, I've). Gilt für jedes gleiche Wort der Zeile und landet nicht im Text.`,
+				[
+					{ key: "silben", label: "Silben", value: shownSplit },
+					{ key: "muster", label: "Betonung (optional: x unbetont, / betont, je Silbe; leer = Vorschlag)", value: prefill, placeholder: meter },
+				],
+				[
+					{ label: "Speichern", value: "ok", cta: true },
+					{ label: "Automatisch", value: "auto" },
+				],
+				(c, v) =>
+					void change(app, path, target, (notes, lyrics) => {
+						if (!lineAt(lyrics, index)) return stale;
+						if (c === "auto") return { notes: setLineStress(notes, line.text, undefined, undefined) };
+						const r = syllableSplits(line.text, v.silben ?? "");
+						if ("error" in r) return r;
+						const guess = stressPattern(lineStress(line.text, r.silben));
+						let muster = (v.muster ?? "").replace(/\s+/g, "").toLowerCase();
+						if (muster && !/^[x\/]+$/.test(muster)) return { error: "Die Betonung besteht nur aus x (unbetont) und / (betont), je Silbe eins." };
+						// Silben changed, pattern left as it was: the old pattern no longer fits, take the guess.
+						if (muster && muster === prefill && muster.length !== guess.length) muster = "";
+						if (muster && muster.length !== guess.length) return { error: `Die Betonung hat ${muster.length} Zeichen, die Zeile hat ${guess.length} Silben.` };
+						return { notes: setLineStress(notes, line.text, muster && muster !== guess ? muster : undefined, r.silben.length ? r.silben : undefined) };
+					}),
+			);
 		},
 	};
 }

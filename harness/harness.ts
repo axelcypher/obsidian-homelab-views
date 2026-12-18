@@ -629,7 +629,7 @@ else if (view.startsWith("persona-")) {
 I drive until the engine's tired
 I wait until the radio dies
 [Drums enter]
-Every window shows the same
+Every TV shows the same
 Every mirror tells me lies
 
 [Whisper]
@@ -684,10 +684,25 @@ klang:
     stellen:
       - { zeile: I drive until the engine's tired, stelle: drive }
       - { zeile: I wait until the radio dies, stelle: wait }
+  - id: k3
+    art: Lautfolge
+    laut: /ɪŋ/
+    stellen:
+      - { zeile: Not a single car is passing, stelle: ing, treffer: 2 }
+      - { zeile: Not a single car is passing, stelle: ing }
+  - id: k4
+    art: Alliteration
+    laut: /s/
+    stellen:
+      - { zeile: Not a single car is passing, stelle: single }
+      - { zeile: Somebody see me, stelle: S }
+      - { zeile: Somebody see me, stelle: s, treffer: 1 }
+betonung:
+  - { zeile: Every TV shows the same, silben: [T|V] }
 `),
 	);
 	const log = (...a: unknown[]) => console.log("[edit]", ...a);
-	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log };
+	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log, syllables: log };
 	const tags = view === "lyrics-tags";
 	renderLyrics(el(md, "div", "block-language-lyrics"), text, "Nachtfahrt", env, "Rin Aokaze", { gliederung: true, metatags: false, reim: true, silben: false, anmerkungen: !tags, klang: !tags, betonung: !tags }, undefined, tags ? undefined : notes, edit);
 } else if (view === "lyrics-gesungen" || view === "suno-prompt") {
@@ -713,7 +728,7 @@ Somebody look`;
 [00:27.30] Not a single light is on
 [00:30.00] Not a single light is on`;
 	const log = (...a: unknown[]) => console.log("[edit]", ...a);
-	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log };
+	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log, syllables: log };
 	if (view === "lyrics-gesungen") {
 		el(md, "h2", { text: "Lyrics" });
 		const actions = { fromPrompt: log, toPrompt: log, importLrc: log, exportLrc: log, newTake: log, saveTimes: log };
@@ -785,7 +800,7 @@ reime:
 `),
 	);
 	const log = (...a: unknown[]) => console.log("[edit]", ...a);
-	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log };
+	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log, syllables: log };
 	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: false, reim: true, silben: false, anmerkungen: true, klang: false, betonung: false }, undefined, notes, edit);
 	el(md, "h2", { text: "Anmerkungen" });
 	renderAnnotationsBlock(el(md, "div", "block-language-annotationen"), notes, [], true, env);

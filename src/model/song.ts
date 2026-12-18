@@ -765,10 +765,30 @@ const SYLLABLE_EXCEPTIONS: Record<string, number> = {
 };
 const COMPOUND_TAILS = ["one", "thing", "where", "body", "time", "times", "day", "how", "way", "more", "less", "self", "light", "night", "home"];
 
+/** Apostrophes as typed: ' ’ ´ ` ʼ */
+export const APOSTROPHES = "'’´`ʼ";
+
+/**
+ * A contracted word split into base and tail (I've → I + 've, didn't → did + n't). `extra` is true when the
+ * tail is a syllable of its own (didn't, it'll, could've, boss's), false when it joins the base (I've, don't).
+ */
+export function contraction(word: string): { base: string; tail: string; extra: boolean } | undefined {
+	const nt = /^(.*[a-zäöü])(n['’´`ʼ]t)$/i.exec(word);
+	if (nt) return { base: nt[1], tail: nt[2], extra: /[^aeiouy]$/i.test(nt[1]) && !/^(ca|wo|do|ai|sha)$/i.test(nt[1]) };
+	const m = /^(.*[a-zäöü])(['’´`ʼ](?:ve|ll|d|re|s|m))$/i.exec(word);
+	if (!m) return undefined;
+	const tail = m[2].slice(1).toLowerCase();
+	const extra =
+		tail === "s" ? /(s|x|z|ch|sh)$/i.test(m[1]) : tail === "re" || tail === "m" ? false : /[^aeiouy]$/i.test(m[1]);
+	return { base: m[1], tail: m[2], extra };
+}
+
 export function syllables(word: string): number {
 	const w = letters(word);
 	if (!w) return 0;
 	if (SYLLABLE_EXCEPTIONS[w] !== undefined) return SYLLABLE_EXCEPTIONS[w];
+	const c = contraction(word);
+	if (c) return syllables(c.base) + (c.extra ? 1 : 0);
 	for (const tail of COMPOUND_TAILS)
 		if (w.length > tail.length + 2 && w.endsWith(tail)) return syllables(w.slice(0, -tail.length)) + syllables(tail);
 	const core = w.replace(/^y/, "");
@@ -894,6 +914,13 @@ export function lyricsAnalysis(stanzas: string[]): LyricsLine[][] {
 
 /** The word cut into its syllables (as many as syllables() counts), spelling kept. */
 export function syllableParts(word: string): string[] {
+	const c = contraction(word);
+	if (c && SYLLABLE_EXCEPTIONS[letters(word)] === undefined) {
+		const parts = syllableParts(c.base);
+		if (c.extra) parts.push(c.tail);
+		else parts[parts.length - 1] += c.tail;
+		return parts;
+	}
 	const n = syllables(word);
 	const low = word.toLowerCase();
 	const isV = (i: number) => /[aeiouyäöü]/.test(low[i]) && !(low[i] === "y" && (i === 0 || !/[a-zäöü]/.test(low[i - 1])) && /[aeiou]/.test(low[i + 1] ?? ""));
@@ -964,8 +991,11 @@ const STRESS_AT: Record<string, number> = {
 
 /** Stressed syllable of a word by the simple rules (function words unstressed). */
 function stressOf(word: string, parts: number): number | undefined {
-	const w = word.toLowerCase().replace(/’/g, "'").replace(/[^a-z']/g, "");
-	if (parts === 1) return UNSTRESSED.has(w) ? undefined : 0;
+	const w = word.toLowerCase().replace(/[’´`ʼ]/g, "'").replace(/[^a-z']/g, "");
+	const base = contraction(word)?.base.toLowerCase();
+	if (parts === 1) return UNSTRESSED.has(w) || (base !== undefined && UNSTRESSED.has(base)) ? undefined : 0;
+	// Initialisms split by hand into letters (T|V, D|J): the last letter carries the stress.
+	if (/^[A-Z]{2,4}$/.test(word) && parts === word.length) return parts - 1;
 	const at = STRESS_AT[w] ?? STRESS_AT[w.replace(/'s$|s$/, "")];
 	if (at !== undefined) return Math.min(at, parts - 1);
 	if (/(tion|sion|cian|tious|cious)s?$/.test(w)) return Math.max(0, parts - 2);
@@ -984,12 +1014,14 @@ export interface LineSyllable {
  * function words unstressed, other words stressed on the first syllable unless known
  * otherwise. Backing vocals in round brackets are left out unless the whole line is one.
  */
-export function lineStress(line: string): LineSyllable[] {
+export function lineStress(line: string, splits: string[] = []): LineSyllable[] {
 	const outside = line.replace(/\([^)]*\)/g, (m) => " ".repeat(m.length));
 	const src = outside.trim() ? outside : line;
 	const out: LineSyllable[] = [];
-	for (const m of src.matchAll(/[A-Za-zÀ-ÖØ-öø-ÿ]+(?:['’][A-Za-z]+)*/g)) {
-		const parts = syllableParts(m[0]);
+	const byHand = new Map(splits.map((x) => [splitKey(x), x.split("|").filter(Boolean)]));
+	for (const m of src.matchAll(LYRIC_WORD)) {
+		const hand = byHand.get(splitKey(m[0]));
+		const parts = hand && hand.join("").length === m[0].length ? hand : syllableParts(m[0]);
 		const stress = stressOf(m[0], parts.length);
 		let at = m.index!;
 		parts.forEach((p, i) => {
@@ -997,6 +1029,22 @@ export function lineStress(line: string): LineSyllable[] {
 			at += p.length;
 		});
 	}
+	return out;
+}
+
+/** A sung word: letters, joined by apostrophes (I've, didn't, rock'n'roll). */
+export const LYRIC_WORD = /[A-Za-zÀ-ÖØ-öø-ÿ]+(?:['’´`ʼ][A-Za-zÀ-ÖØ-öø-ÿ]+)*/g;
+
+/** Key of a word split by hand (T|V → tv, I´ve → i've): lower case, no |, one kind of apostrophe. */
+export function splitKey(word: string): string {
+	return word.replace(/\|/g, "").replace(/[’´`ʼ]/g, "'").toLowerCase();
+}
+
+/** The line with | between the syllables inside words (Ne|ver gon|na stop), as offered for editing by hand. */
+export function syllableText(line: string, s: LineSyllable[]): string {
+	const cuts = new Set(s.filter((sy, i) => i > 0 && s[i - 1].end === sy.start).map((sy) => sy.start));
+	let out = "";
+	for (let i = 0; i < line.length; i++) out += (cuts.has(i) ? "|" : "") + line[i];
 	return out;
 }
 

@@ -19,6 +19,7 @@ import {
 	releaseLabel,
 	showDate,
 	sunoLimits,
+	syllableText,
 } from "../model/song";
 import {
 	AnnotatedLyrics,
@@ -29,6 +30,8 @@ import {
 	LyricsNotes,
 	annotateLyrics,
 	lineSegments,
+	soundWord,
+	type SongLine,
 } from "../model/annotations";
 import { SongCard, SongConnection, SongRevision, versionLabel } from "../model/songcard";
 import { diffLyrics, formatTime, isTimeTag, lineTime } from "../model/lyricsblock";
@@ -759,6 +762,8 @@ export interface LyricsEdit {
 	sound(group: string, passage?: number): void;
 	/** Flip the stress of one syllable of a line */
 	stress(index: number, syllable: number, meter: string): void;
+	/** Split or join the syllables of a line by hand (T|V, I've) and set its stress pattern */
+	syllables(index: number, shownSplit: string, meter: string, manual: boolean): void;
 }
 
 /** Small toggle chip in a card head; does not open or close the card. */
@@ -908,12 +913,15 @@ function annotationList(parent: HTMLElement, notes: LyricsNotes, view: Annotated
 	if (issues.length) issuesView(el(box, "div", "hv-lyr-notes-issues"), issues, "", env);
 }
 
-/** Legend of the sound groups (shown with „Klang“): colour, kind, sound, words. */
-function soundLegend(parent: HTMLElement, notes: LyricsNotes, edit?: LyricsEdit) {
+/** Obsidian colour of each sound group slot (hv-klang-0 … 5). */
+const KLANG_COLORS = ["pink", "cyan", "orange", "green", "purple", "yellow"];
+
+/** Legend of the sound groups (shown with „Klang“): colour, kind, sound, words (marked part in bold). */
+function soundLegend(parent: HTMLElement, notes: LyricsNotes, edit?: LyricsEdit, lines: SongLine[] = []) {
 	const box = el(parent, "div", "hv-lyr-klang");
 	const head = el(box, "div", "hv-lyr-notes-head");
 	el(head, "span", { cls: "hv-sg-label", text: "Klang" });
-	if (edit) el(head, "span", { cls: "hv-lyr-notes-hint", text: "Wort markieren → Verbinden" });
+	if (edit) el(head, "span", { cls: "hv-lyr-notes-hint", text: "Wort, Silbe oder Buchstaben markieren → Verbinden; ein Wort kann in mehreren Gruppen stehen" });
 	if (!notes.klang.length) {
 		el(box, "div", { cls: "hv-empty", text: edit ? "Noch keine Klanggruppen. Markiere ein Wort und wähle „Verbinden“." : "Keine Klanggruppen." });
 		return;
@@ -923,7 +931,17 @@ function soundLegend(parent: HTMLElement, notes: LyricsNotes, edit?: LyricsEdit)
 		const chip = el(list, "span", `hv-lyr-klang-chip hv-klang-${i % 6}`);
 		el(chip, "b", { text: g.art });
 		if (g.laut) txt(chip, ` ${g.laut}`);
-		el(chip, "span", { cls: "hv-lyr-klang-words", text: ` ${g.stellen.map((p) => p.stelle).join(" / ")}` });
+		const words = el(chip, "span", { cls: "hv-lyr-klang-words" });
+		g.stellen.forEach((p, n) => {
+			txt(words, n ? " / " : " ");
+			// Part of a word (syllable, letters): show the word with the part in bold.
+			const w = soundWord(lines, p);
+			if (w && (w.before || w.after)) {
+				txt(words, w.before);
+				el(words, "b", { cls: "hv-lyr-klang-part", text: w.part });
+				txt(words, w.after);
+			} else txt(words, p.stelle);
+		});
 		chip.addEventListener("mouseenter", () => parent.closest(".hv-lyr")?.querySelectorAll(`[data-group~="${g.id}"]`).forEach((m) => m.classList.add("is-hot")));
 		chip.addEventListener("mouseleave", () => parent.closest(".hv-lyr")?.querySelectorAll(`[data-group~="${g.id}"]`).forEach((m) => m.classList.remove("is-hot")));
 		if (edit) clickable(chip, "Gruppe bearbeiten", () => edit.sound(g.id));
@@ -978,6 +996,33 @@ export function renderLyrics(
 		});
 	}
 	/** ⋯ in the head: the one-off actions (prompt, LRC, tapping times). */
+	/** A small menu at a word: one row per sound group it belongs to. */
+	function chooser(at: HTMLElement, items: [string, string, () => void, number][]) {
+		d.querySelector(".hv-lyr-choose")?.remove();
+		const pop = el(d, "div", "hv-lyr-pop hv-lyr-choose is-open");
+		const close = (e?: Event) => {
+			if (e && pop.contains(e.target as Node)) return;
+			pop.remove();
+			d.ownerDocument.removeEventListener("pointerdown", close, true);
+		};
+		for (const [label, hint, run, color] of items) {
+			const row = el(pop, "button", { cls: `hv-lyr-pop-item hv-klang-${color}`, title: hint });
+			el(row, "span", { cls: "hv-lyr-choose-dot" });
+			txt(row, label);
+			row.addEventListener("click", (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				close();
+				run();
+			});
+		}
+		const box = d.getBoundingClientRect();
+		const r = at.getBoundingClientRect();
+		pop.style.top = `${r.bottom - box.top + 6}px`;
+		pop.style.left = `${Math.max(8, r.left - box.left)}px`;
+		d.ownerDocument.addEventListener("pointerdown", close, true);
+	}
+
 	function moreMenu(where: HTMLElement) {
 		const a = extra.actions ?? {};
 		const items: [string, string, () => void][] = [];
@@ -1233,9 +1278,12 @@ export function renderLyrics(
 				const syl = seg.marks.find((m) => m.startsWith("~"));
 				const cls = [seg.tag ? "hv-lyr-itag" : "hv-lyr-seg"];
 				if (ann.length) cls.push("hv-lyr-mark", `is-${byId.get(ann[0])?.art ?? "kommentar"}`);
+				// A word (or part of it) can belong to several sound groups: one underline per group.
+				const sndGroups = [...new Set(snd.map((m) => m.split("#")[0]))];
 				if (snd.length) {
-					const g = groupOf.get(snd[0].split("#")[0]);
+					const g = groupOf.get(sndGroups[0]);
 					cls.push("hv-lyr-snd", `hv-klang-${g?.color ?? 0}`);
+					if (sndGroups.length > 1) cls.push("is-multi");
 				}
 				if (syl?.endsWith("!")) cls.push("hv-lyr-stress");
 				const span = el(t, "span", { cls: cls.join(" "), text: seg.text, attr: { "data-c": String(c), "data-kind": kind } });
@@ -1249,10 +1297,21 @@ export function renderLyrics(
 						.join("\n");
 				}
 				if (snd.length) {
-					const groups = [...new Set(snd.map((m) => m.split("#")[0]))];
-					span.dataset.group = groups.join(" ");
-					const g = groupOf.get(groups[0])?.g;
-					if (g && !span.title) span.title = `${g.art}${g.laut ? ` ${g.laut}` : ""}: ${g.stellen.map((x) => x.stelle).join(" / ")}`;
+					span.dataset.group = sndGroups.join(" ");
+					if (sndGroups.length > 1)
+						span.style.setProperty(
+							"--hv-k-more",
+							sndGroups
+								.slice(1, 4)
+								.map((id, n) => `0 ${2 * (n + 1)}px 0 rgb(var(--color-${KLANG_COLORS[groupOf.get(id)?.color ?? 0]}-rgb))`)
+								.join(", "),
+						);
+					if (!span.title)
+						span.title = sndGroups
+							.map((id) => groupOf.get(id)?.g)
+							.filter((g): g is NonNullable<typeof g> => !!g)
+							.map((g) => `${g.art}${g.laut ? ` ${g.laut}` : ""}: ${g.stellen.map((x) => x.stelle).join(" / ")}`)
+							.join("\n");
 				}
 				if (ann.length || snd.length)
 					span.addEventListener("click", (e) => {
@@ -1262,8 +1321,20 @@ export function renderLyrics(
 						if (sel && !sel.isCollapsed) return;
 						if (snd.length && state.klang && edit) {
 							e.stopPropagation();
-							const [g, n] = snd[0].split("#");
-							edit.sound(g, Number(n));
+							// Several groups here: pick the one to change.
+							const byGroup = new Map(snd.map((m) => [m.split("#")[0], Number(m.split("#")[1])]));
+							if (byGroup.size === 1) {
+								const [g, n] = [...byGroup][0];
+								edit.sound(g, n);
+								return;
+							}
+							chooser(
+								span,
+								[...byGroup].map(([g, n]) => {
+									const grp = groupOf.get(g);
+									return [`${grp?.g.art ?? g}${grp?.g.laut ? ` ${grp.g.laut}` : ""}`, grp?.g.stellen.map((x) => x.stelle).join(" / ") ?? "", () => edit.sound(g, n), grp?.color ?? 0];
+								}),
+							);
 							return;
 						}
 						if (ann.length && state.anmerkungen) {
@@ -1293,12 +1364,13 @@ export function renderLyrics(
 				});
 			const count = new Set(l.marks.map((m) => m.id)).size;
 			if (count) el(line, "span", { cls: "hv-lyr-ann", text: String(count), attr: { "aria-hidden": "true" } });
-			el(line, "span", {
-				cls: `hv-lyr-meter${l.meterGroup !== undefined ? ` is-same hv-rhyme-${l.meterGroup}` : ""}${l.manualStress ? " is-manual" : ""}${l.staleStress ? " is-stale" : ""}`,
+			const meter = el(line, "span", {
+				cls: `hv-lyr-meter${l.meterGroup !== undefined ? ` is-same hv-rhyme-${l.meterGroup}` : ""}${l.manualStress || l.manualSplit ? " is-manual" : ""}${l.staleStress ? " is-stale" : ""}`,
 				text: l.meter.replace(/x/g, "·").replace(/\//g, "—"),
-				title: `${l.meter}${l.manualStress ? " (von Hand)" : " (Vorschlag)"}${l.staleStress ? "; das gesetzte Muster passt nicht mehr zu den Silben" : ""}`,
+				title: `${l.meter}${l.manualStress ? " (von Hand)" : " (Vorschlag)"}${l.manualSplit ? ", Silben von Hand getrennt" : ""}${l.staleStress ? "; das gesetzte Muster passt nicht mehr zu den Silben" : ""}`,
 				attr: { "aria-hidden": "true" },
 			});
+			if (edit) clickable(meter, "Silben trennen oder zusammenfassen, Betonung setzen", () => edit.syllables(l.index, syllableText(l.text, l.stress), l.meter, l.manualStress));
 			el(line, "span", { cls: "hv-lyr-syl", text: String(l.syllables), attr: { "aria-hidden": "true" } });
 		});
 	});
@@ -1311,7 +1383,7 @@ export function renderLyrics(
 		const p = el(cols, "div", "hv-lyr-stanza hv-lyr-end");
 		for (const tag of lv.structure.end) tagLine(p, tag);
 	}
-	if (!promptMode) soundLegend(body, notes, edit);
+	if (!promptMode) soundLegend(body, notes, edit, lv.lines);
 	annotationList(body, notes, lv, noteIssues, env, edit, promptMode);
 
 	// Selecting text offers comment, suggestion, stilmittel (with „Anmerkungen“) and connect (with „Klang“).
