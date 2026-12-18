@@ -15,14 +15,14 @@
  * of their height is reported to the renderer; otherwise its cached header height
  * goes stale and scrolling snaps back at the point where the header is detached.
  */
-import { App, MarkdownView, Platform, TFile, getLinkpath } from "obsidian";
+import { App, MarkdownView, Platform, TFile } from "obsidian";
 import { hasHomelabData, isPrivatePath, noteRef } from "./model/index";
 import { el } from "./render/dom";
 import { hasMainSections, hasScheduleSections, renderNoteCard } from "./render/card";
-import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, ParsedAlbum, ParsedPersona, TrackCandidate, albumTracks, parseAlbum, parsePersona } from "./model/song";
+import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, ParsedAlbum, ParsedPersona, findCodeBlocks, parseAlbum, parsePersona } from "./model/song";
 import { PersonaMode, renderAlbum, renderPersona } from "./render/song";
 import type HomelabViewsPlugin from "./main";
-import { SongTexts, personaRef, renderSunoSource, songTexts } from "./song-card";
+import { SongTexts, collectAlbumTracks, personaRef, renderSunoSource, songTexts } from "./song-card";
 
 const CARD = "hv-auto-card";
 const SIDE = "hv-auto-side";
@@ -99,6 +99,8 @@ export class CardInjector {
 	/** suno and lyrics blocks per note, for the suno card in the side column. */
 	private songs = new Map<string, SongTexts>();
 	private songsVersion = 0;
+	/** Album notes with their own trackliste block (the album card's short list starts folded). */
+	private tracklists = new Set<string>();
 	/** Open rows and folds per note (`data-hv-key`), kept across re-renders. */
 	private open = new Map<string, Set<string>>();
 	/** Last height of each card in a reading-view section, to report changes to the renderer. */
@@ -112,6 +114,12 @@ export class CardInjector {
 	noteContent(path: string, text: string): void {
 		if (isPrivatePath(path)) return;
 		this.manual.set(path, /^\s*(`{3,}|~{3,})\s*homelab-card\b/m.test(text));
+		const hasList = findCodeBlocks(text, "trackliste").length > 0;
+		if (hasList !== this.tracklists.has(path)) {
+			if (hasList) this.tracklists.add(path);
+			else this.tracklists.delete(path);
+			this.songsVersion++;
+		}
 		const song = songTexts(text);
 		const had = this.songs.get(path);
 		if (song.suno === undefined && song.lyrics === undefined) {
@@ -220,7 +228,7 @@ export class CardInjector {
 		// The album profile (project Raptured Drum) with the songs next to the album note.
 		const albumRaw = fm?.[ALBUM_KEY];
 		const album: ParsedAlbum | undefined = file && albumRaw !== undefined && !isPrivatePath(file.path) ? parseAlbum(albumRaw) : undefined;
-		const tracks = file && album?.album ? this.albumTracks(file, album.album.titel) : [];
+		const tracks = file && album?.album ? collectAlbumTracks(this.plugin, file, album.album.titel) : [];
 		const homelab = hasHomelabData(fm);
 		const suno = file && !isPrivatePath(file.path) ? this.songs.get(file.path)?.suno : undefined;
 		const want =
@@ -235,7 +243,7 @@ export class CardInjector {
 			const path = file.path;
 			void this.plugin.app.vault.cachedRead(file).then((text) => {
 				this.noteContent(path, text);
-				if (this.manual.get(path) || this.songs.get(path)?.suno !== undefined) this.refresh(view);
+				if (this.manual.get(path) || this.songs.get(path)?.suno !== undefined || this.tracklists.has(path)) this.refresh(view);
 			});
 		}
 
@@ -269,6 +277,7 @@ export class CardInjector {
 						personaRaw ?? null,
 						albumRaw ?? null,
 						tracks,
+						this.tracklists.has(file.path),
 						suno ?? null,
 						suno !== undefined ? this.songsVersion : 0,
 					])
@@ -326,21 +335,7 @@ export class CardInjector {
 		const env = this.plugin.env(path);
 		const cover = a.cover ? env.image?.(a.cover) : undefined;
 		const interpret = a.interpret?.link ? personaRef(this.plugin, a.interpret.link, path) : undefined;
-		renderAlbum(target, a, parsed.issues, env, mode, tracks, cover, interpret);
-	}
-
-	/** Songs in the album note's folder whose `album` names it, in track order. */
-	private albumTracks(file: TFile, titel: string): AlbumTrack[] {
-		const { metadataCache } = this.plugin.app;
-		const candidates: TrackCandidate[] = [];
-		for (const child of file.parent?.children ?? []) {
-			if (!(child instanceof TFile) || child.extension !== "md" || child.path === file.path || isPrivatePath(child.path)) continue;
-			const fm = metadataCache.getFileCache(child)?.frontmatter;
-			if (!fm) continue;
-			candidates.push({ path: child.path, name: child.basename, album: fm.album, track: fm.track, version: fm.version, status: fm.status });
-		}
-		const links = (metadataCache.getFileCache(file)?.links ?? []).map((l) => (getLinkpath(l.link).split("/").pop() ?? "").trim());
-		return albumTracks(titel, file.basename, candidates, links);
+		renderAlbum(target, a, parsed.issues, env, mode, tracks, cover, interpret, this.tracklists.has(path));
 	}
 
 	/** The suno card of the note; a linked lyrics note is read once and then redrawn. */

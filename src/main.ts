@@ -26,9 +26,9 @@ import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
-import { SONG_BLOCKS, findCodeBlocks, parseImagePrompt, parseSuno, sameBlock } from "./model/song";
-import { renderImagePrompt, renderLyrics } from "./render/song";
-import { SongTexts, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
+import { ALBUM_KEY, PERSONA_KEY, SONG_BLOCKS, discography, findCodeBlocks, parseAlbum, parseDiscography, parseImagePrompt, parsePersona, parseSuno, parseTracklist, sameBlock } from "./model/song";
+import { renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
+import { SongTexts, collectReleases, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
 
 const HOVER_SOURCE = "axlc-homelab-views";
 
@@ -513,6 +513,8 @@ class SongBlock extends MarkdownRenderChild {
 	/** Folds the reader opened or closed, by data-hv-key (kept across re-renders). */
 	private folds = new Map<string, boolean>();
 	private watched = new Set<string>();
+	/** Folders whose song notes feed the song counts of the discography. */
+	private folders = new Set<string>();
 	private run = 0;
 
 	constructor(
@@ -535,10 +537,18 @@ class SongBlock extends MarkdownRenderChild {
 			true,
 		);
 		this.registerEvent(
-			this.plugin.app.metadataCache.on("changed", (file) => {
-				if (this.watched.has(file.path)) void this.render();
+			this.plugin.app.metadataCache.on("changed", (file, _data, cache) => {
+				const disco =
+					this.kind === "diskografie" &&
+					(cache?.frontmatter?.[ALBUM_KEY] !== undefined || this.folders.has(file.parent?.path ?? ""));
+				if (disco || this.watched.has(file.path)) void this.render();
 			}),
 		);
+		if (this.kind === "diskografie" || this.kind === "trackliste") {
+			const again = () => void this.render();
+			this.registerEvent(this.plugin.app.vault.on("rename", again));
+			this.registerEvent(this.plugin.app.vault.on("delete", again));
+		}
 		void this.render();
 		if (typeof ResizeObserver !== "undefined") {
 			let last = 0;
@@ -584,6 +594,10 @@ class SongBlock extends MarkdownRenderChild {
 					}
 				}
 				renderLyrics(fresh, this.source, songTitle, env, persona);
+			} else if (this.kind === "diskografie") {
+				this.renderDiscography(fresh);
+			} else if (this.kind === "trackliste") {
+				this.renderTracklist(fresh, title);
 			} else if (this.kind === "bildprompt") {
 				let parsed: unknown;
 				try {
@@ -617,6 +631,81 @@ class SongBlock extends MarkdownRenderChild {
 			el(fresh, "div", { cls: "hv-root hv-notice is-error", text: `Darstellung fehlgeschlagen: ${(e as Error).message}` });
 		}
 		this.swap(run, fresh);
+	}
+
+	private yaml(): unknown {
+		return this.source.trim() ? parseYaml(this.source) : null;
+	}
+
+	/** All releases whose `interpret` is the persona of this note (or the one named in the block). */
+	private renderDiscography(fresh: HTMLElement) {
+		const { metadataCache } = this.plugin.app;
+		let raw: unknown;
+		try {
+			raw = this.yaml();
+		} catch (e) {
+			el(fresh, "div", { cls: "hv-root hv-notice is-error", text: `Der diskografie-Block ist kein gültiges YAML: ${(e as Error).message}` });
+			return;
+		}
+		const { block, issues } = parseDiscography(raw);
+		let personaPath = this.sourcePath;
+		if (block.interpret) {
+			const f = metadataCache.getFirstLinkpathDest(block.interpret, this.sourcePath);
+			if (f && !isPrivatePath(f.path)) personaPath = f.path;
+			else issues.push({ field: "diskografie.interpret", message: `Notiz nicht gefunden: ${block.interpret}`, severity: "warning" });
+		}
+		this.watched.add(personaPath);
+		const pFile = this.plugin.app.vault.getAbstractFileByPath(personaPath);
+		const fm = pFile instanceof TFile ? metadataCache.getFileCache(pFile)?.frontmatter : undefined;
+		const persona = parsePersona(fm?.[PERSONA_KEY]).persona;
+		const name = persona && persona.name !== "Persona" ? persona.name : noteRef(personaPath).name;
+		const releases = collectReleases(this.plugin);
+		this.folders = new Set();
+		for (const r of releases) {
+			this.watched.add(r.path);
+			this.folders.add(r.path.includes("/") ? r.path.slice(0, r.path.lastIndexOf("/")) : "/");
+		}
+		let groups = discography(personaPath, name, releases);
+		if (block.typen.length) groups = groups.filter((g) => block.typen.includes(g.typ));
+		renderDiscography(
+			fresh,
+			name,
+			groups,
+			(path) => {
+				const r = releases.find((x) => x.path === path);
+				const cover = r?.album.cover ? this.plugin.env(path).image?.(r.album.cover) : undefined;
+				return { target: noteRef(path), cover };
+			},
+			issues,
+			this.plugin.env(this.sourcePath),
+		);
+	}
+
+	/** The track list of the release note with its own columns. */
+	private renderTracklist(fresh: HTMLElement, title: string) {
+		const { metadataCache } = this.plugin.app;
+		let raw: unknown;
+		try {
+			raw = this.yaml();
+		} catch (e) {
+			el(fresh, "div", { cls: "hv-root hv-notice is-error", text: `Der trackliste-Block ist kein gültiges YAML: ${(e as Error).message}` });
+			return;
+		}
+		const { list, issues } = parseTracklist(raw);
+		const file = this.plugin.app.vault.getAbstractFileByPath(this.sourcePath);
+		const albumRaw = file instanceof TFile ? metadataCache.getFileCache(file)?.frontmatter?.[ALBUM_KEY] : undefined;
+		const albumTitle = albumRaw !== undefined ? parseAlbum(albumRaw).album?.titel : undefined;
+		renderTracklist(
+			fresh,
+			list,
+			albumTitle ?? title,
+			(link) => {
+				const f = metadataCache.getFirstLinkpathDest(link, this.sourcePath);
+				return f && !isPrivatePath(f.path) ? noteRef(f.path) : undefined;
+			},
+			issues,
+			this.plugin.env(this.sourcePath),
+		);
 	}
 
 	/** Puts the new content in place (only the latest run), with the folds as the reader left them. */

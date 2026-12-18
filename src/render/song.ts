@@ -4,7 +4,22 @@
  */
 import type { Issue } from "../model/check";
 import { NoteRef, noteRef } from "../model/index";
-import { Album, AlbumTrack, ImagePrompt, Persona, PersonaColor, SunoBlock, lyricsForSuno, lyricsPieces, lyricsStanzas, sunoLimits } from "../model/song";
+import {
+	Album,
+	AlbumTrack,
+	ImagePrompt,
+	Persona,
+	PersonaColor,
+	ReleaseGroup,
+	SunoBlock,
+	Tracklist,
+	lyricsForSuno,
+	lyricsPieces,
+	lyricsStanzas,
+	releaseLabel,
+	showDate,
+	sunoLimits,
+} from "../model/song";
 import { el, txt } from "./dom";
 import type { RenderEnv } from "./env";
 import { icon, issuesView } from "./common";
@@ -202,8 +217,8 @@ function urlOrText(parent: HTMLElement, value: string): void {
 	} else txt(parent, value);
 }
 
-function albumTrackList(parent: HTMLElement, tracks: AlbumTrack[], env: RenderEnv): void {
-	const d = el(parent, "details", { cls: "hv-sg-fold hv-al-tracks", attr: { "data-hv-key": "album-tracks", open: "" } });
+function albumTrackList(parent: HTMLElement, tracks: AlbumTrack[], env: RenderEnv, folded: boolean): void {
+	const d = el(parent, "details", { cls: "hv-sg-fold hv-al-tracks", attr: { "data-hv-key": "album-tracks", ...(folded ? {} : { open: "" }) } });
 	const s = el(d, "summary", "hv-sg-fold-sum");
 	icon(s, env, "list-music", "hv-icon hv-icon-xs");
 	el(s, "span", { cls: "hv-sg-fold-title", text: "Trackliste" });
@@ -237,8 +252,11 @@ export function renderAlbum(
 	tracks: AlbumTrack[],
 	cover?: ImageRef,
 	interpret?: PersonaRef,
+	/** The note has its own trackliste card: the short list starts folded. */
+	tracksFolded = false,
 ): HTMLElement {
 	const root = el(parent, "div", "hv-root hv-note hv-pe-root hv-al-root");
+	const kind = releaseLabel(a.typ);
 	const errors = issues.some((i) => i.severity === "error");
 	const performer = interpret?.name ?? a.interpret?.text;
 	const fill = (card: HTMLElement) => {
@@ -249,7 +267,7 @@ export function renderAlbum(
 		el(head, "div", { cls: "hv-pe-name", text: a.titel });
 		if (a.kurz) el(head, "div", { cls: "hv-pe-kurz", text: a.kurz });
 		const badges = el(head, "div", "hv-pe-badges");
-		el(badges, "span", { cls: "hv-badge hv-pe-konzept", text: "Album" });
+		el(badges, "span", { cls: "hv-badge hv-pe-konzept", text: kind });
 		if (a.konzept) el(badges, "span", { cls: "hv-badge", text: a.konzept });
 		if (a.status) el(badges, "span", { cls: "hv-badge", text: a.status });
 		const rows: [string, (dd: HTMLElement) => void][] = [];
@@ -261,6 +279,7 @@ export function renderAlbum(
 					else txt(dd, a.interpret!.text);
 				},
 			]);
+		if (a.erschienen) rows.push(["Erschienen", (dd) => txt(dd, showDate(a.erschienen!))]);
 		if (a.farben.length) rows.push(["Farben", (dd) => swatches(dd, a.farben)]);
 		for (const [label, value] of a.links) rows.push([label, (dd) => urlOrText(dd, value)]);
 		for (const [label, value] of a.weitere) rows.push([label, (dd) => txt(dd, value)]);
@@ -273,7 +292,7 @@ export function renderAlbum(
 		}
 		if (a.zitat) el(main, "blockquote", { cls: "hv-pe-quote", text: a.zitat });
 		issuesView(main, issues, "albumkarte", env);
-		albumTrackList(body, tracks, env);
+		albumTrackList(body, tracks, env, tracksFolded);
 	};
 	if (mode === "row") {
 		const d = el(root, "details", { cls: `hv-card hv-pe hv-al is-row${errors ? " has-errors" : ""}`, attr: { "data-hv-key": "album" } });
@@ -281,13 +300,110 @@ export function renderAlbum(
 		image(s, cover, "hv-pe-thumb", a.titel, env, "disc-3");
 		const t = el(s, "div", "hv-pe-row-text");
 		el(t, "div", { cls: "hv-pe-row-name", text: a.titel });
-		el(t, "div", { cls: "hv-pe-row-sub", text: ["Album", performer, `${tracks.length} Songs`].filter(Boolean).join(" · ") });
+		el(t, "div", { cls: "hv-pe-row-sub", text: [kind, performer, `${tracks.length} Songs`].filter(Boolean).join(" · ") });
 		icon(s, env, "chevron-right", "hv-icon hv-icon-xs hv-sg-chevron");
 		fill(el(d, "div", "hv-pe-row-body"));
 		return root;
 	}
 	const wrap = el(root, "div", "hv-pe-wrap");
 	fill(el(wrap, "div", `hv-card hv-pe hv-al is-${mode}${errors ? " has-errors" : ""}`));
+	return root;
+}
+
+/* ----------------------------------------------------------- diskografie */
+
+export interface DiscographyItem {
+	target: NoteRef;
+	cover?: ImageRef;
+}
+
+/** All releases of a performer, grouped by kind (Alben, EPs, Singles …). */
+export function renderDiscography(
+	parent: HTMLElement,
+	performer: string,
+	groups: ReleaseGroup[],
+	resolve: (path: string) => DiscographyItem,
+	issues: Issue[],
+	env: RenderEnv,
+): HTMLElement {
+	const root = el(parent, "div", "hv-root hv-note");
+	const card = el(root, "div", `hv-card hv-sg hv-disco${issues.some((i) => i.severity === "error") ? " has-errors" : ""}`);
+	const head = el(card, "div", "hv-sg-head");
+	icon(el(head, "span", "hv-sg-logo"), env, "library", "hv-icon");
+	const ht = el(head, "div", "hv-sg-head-text");
+	el(ht, "div", { cls: "hv-sg-title", text: "Diskografie" });
+	const total = groups.reduce((n, g) => n + g.releases.length, 0);
+	el(ht, "div", { cls: "hv-sg-sub", text: `${performer} · ${total === 1 ? "1 Veröffentlichung" : `${total} Veröffentlichungen`}` });
+	if (!total) el(card, "div", { cls: "hv-al-empty hv-disco-empty", text: `Noch keine Notiz mit albumkarte und interpret ${performer}.` });
+	for (const g of groups) {
+		const sec = el(card, "div", "hv-sg-sec hv-disco-group");
+		const line = el(sec, "div", "hv-sg-sec-head");
+		el(line, "span", { cls: "hv-sg-label", text: g.label });
+		el(line, "span", { cls: "hv-sg-count", text: String(g.releases.length) });
+		const grid = el(sec, "div", "hv-disco-grid");
+		for (const r of g.releases) {
+			const { target, cover } = resolve(r.path);
+			const item = el(grid, "div", "hv-disco-item");
+			const img = image(item, cover, "hv-disco-cover", r.album.titel, env, "disc-3");
+			env.bindOpen(img, target);
+			const t = el(item, "div", "hv-disco-text");
+			env.link(el(t, "div", "hv-disco-title"), target, r.album.titel);
+			const meta = [r.album.erschienen ? showDate(r.album.erschienen) : undefined, r.songs === 1 ? "1 Song" : `${r.songs} Songs`, r.album.status]
+				.filter(Boolean)
+				.join(" · ");
+			el(t, "div", { cls: "hv-disco-meta", text: meta });
+			if (r.album.kurz) el(t, "div", { cls: "hv-disco-kurz", text: r.album.kurz });
+		}
+	}
+	if (issues.length) issuesView(el(card, "div", "hv-sg-sec"), issues, "", env);
+	return root;
+}
+
+/* ------------------------------------------------------------ trackliste */
+
+/** The track list of a release with freely chosen columns and section rows. */
+export function renderTracklist(
+	parent: HTMLElement,
+	list: Tracklist,
+	title: string,
+	resolve: (link: string) => NoteRef | undefined,
+	issues: Issue[],
+	env: RenderEnv,
+): HTMLElement {
+	const root = el(parent, "div", "hv-root hv-note");
+	const card = el(root, "div", `hv-card hv-sg hv-trk${issues.some((i) => i.severity === "error") ? " has-errors" : ""}`);
+	const head = el(card, "div", "hv-sg-head");
+	icon(el(head, "span", "hv-sg-logo"), env, "list-music", "hv-icon");
+	const ht = el(head, "div", "hv-sg-head-text");
+	el(ht, "div", { cls: "hv-sg-title", text: "Trackliste" });
+	const songs = list.rows.filter((r) => r.kind === "song").length;
+	el(ht, "div", { cls: "hv-sg-sub", text: [list.titel ?? title, songs === 1 ? "1 Song" : `${songs} Songs`].join(" · ") });
+
+	const table = el(el(card, "div", "hv-trk-wrap"), "table", "hv-trk-table");
+	const hr = el(el(table, "thead"), "tr");
+	el(hr, "th", { cls: "hv-trk-nr", text: "#" });
+	el(hr, "th", { text: "Song" });
+	for (const col of list.spalten) el(hr, "th", { text: col });
+	const tbody = el(table, "tbody");
+	for (const row of list.rows) {
+		const tr = el(tbody, "tr", row.kind === "abschnitt" ? "hv-trk-section" : "hv-trk-song");
+		if (row.kind === "abschnitt") {
+			const td = el(tr, "td", { attr: { colspan: String(list.spalten.length + 2) } });
+			el(td, "span", { cls: "hv-trk-section-title", text: row.text });
+			if (row.extra) el(td, "span", { cls: "hv-trk-section-text", text: row.extra });
+			continue;
+		}
+		el(tr, "td", { cls: "hv-trk-nr", text: /^\d+$/.test(row.nr) ? row.nr.padStart(2, "0") : row.nr });
+		const song = el(tr, "td", "hv-trk-title");
+		const target = row.link ? resolve(row.link) : undefined;
+		if (target) env.link(song, target, row.title);
+		else el(song, "span", { cls: row.link ? "hv-trk-missing" : "", text: row.title, title: row.link ? `Notiz nicht gefunden: ${row.link}` : "" });
+		for (const col of list.spalten) {
+			const v = row.cells[col];
+			el(tr, "td", { cls: v ? "" : "is-empty", text: v ?? "", attr: { "data-label": col } });
+		}
+	}
+	if (issues.length) issuesView(el(card, "div", "hv-sg-sec"), issues, "", env);
 	return root;
 }
 

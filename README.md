@@ -574,7 +574,7 @@ and groups).
 
 ## Songs and personas
 
-For the song texts of the project Raptured Drum (Suno). Five cards, one lyrics text:
+For the song texts of the project Raptured Drum (Suno). Seven cards, one lyrics text:
 
 - **`persona`** (frontmatter of the persona note): profile with picture (`bild: "[[….png]]"`), name,
   original spelling, concept, short line, nickname, fans, age, voice (`stimme.clean`, `stimme.scream`, more
@@ -583,13 +583,26 @@ For the song texts of the project Raptured Drum (Suno). Five cards, one lyrics t
   backups and tasks it goes into the side column right of the text when the margin is wide enough
   (setting "seitlich"); otherwise across the top, image left; on phones as a folded row with a thumbnail.
 - **`albumkarte`** (frontmatter of the album note, e.g. `_Album LIGHTSICK.md`): album profile laid out like
-  the persona, placed the same way. Keys: `titel` (required), `interpret` (wiki link to the persona note:
+  the persona, placed the same way. Keys: `titel` (required), `typ` (`album` default, `ep`, `single`,
+  `compilation`, `live`, `remix`, `demo`; shown as badge), `erschienen` (date, e.g. `2026-12-20`), `interpret` (wiki link to the persona note:
   name and picture as a chip), `cover` (square), `kurz`, `konzept`, `status`, `farben`, `links` (label: URL,
-  e.g. playlists), `zitat`, `weitere`. Below, open, the track list: the notes in the same folder whose
+  e.g. playlists), `zitat`, `weitere`. The cover is always square and sits inside the card. Below, open
+  (folded when the note has its own `trackliste` block), the short track list: the notes in the same folder whose
   `album` names the album (title or link to the album note), without replaced versions (`(vN)`,
   `status: ersetzt`) and `_` notes, ordered by `track`, then by the order the album note links them, then
   by name; each with version and status (other than `entwurf`). The key is not `album`, because song notes
   use `album` for the album title as text.
+- **`diskografie`** (code block in the persona note, usually empty): every note with an `albumkarte` whose
+  `interpret` links to this note (or names it), grouped by `typ` (Alben, EPs, Singles, …), each group by
+  `erschienen` (undated last), with cover, date, song count, status and short line. Options:
+  `interpret: "[[…]]"` (another persona), `typen: [album, single]` (only these kinds). A single is a
+  release note like an album (`typ: single`); its songs are found the same way.
+- **`trackliste`** (code block in the album note): the full track list with freely chosen columns. A
+  list of songs (`song: "[[…]]"`, optional `nr`, `titel`; every further key is a column, e.g. `Akt`,
+  `Rolle`, `Dauer`) and section rows (`abschnitt: "ACT I · …"`, optional `text`). Columns appear in the
+  order they first occur, or as listed in `spalten: [Akt, Rolle]` (then the list goes under `tracks:`).
+  Songs are numbered unless `nr` is given; a plain `- "[[Song]]"` works too. On narrow panes each song
+  becomes a block with its columns as labelled lines.
 - **`suno`** (code block, YAML): `style` (required), `exclude`, `model`, `vocal` (female/male),
   `weirdness`, `style-influence`, `audio-influence` (0–100), `title`, `persona` (wiki link: name and
   thumbnail in the header) and `lyrics` (wiki link to another note whose `lyrics` block counts). Copy
