@@ -574,7 +574,7 @@ and groups).
 
 ## Songs and personas
 
-For the song texts of the project Raptured Drum (Suno). Four cards, one lyrics text:
+For the song texts of the project Raptured Drum (Suno). Five cards, one lyrics text:
 
 - **`persona`** (frontmatter of the persona note): profile with picture (`bild: "[[….png]]"`), name,
   original spelling, concept, short line, nickname, fans, age, voice (`stimme.clean`, `stimme.scream`, more
@@ -599,6 +599,12 @@ For the song texts of the project Raptured Drum (Suno). Four cards, one lyrics t
   Like the persona it goes into the side column when the margin is wide enough (setting "seitlich",
   first `suno` block of the note); that inline block then shows only a one-line hint. Further `suno`
   blocks (other sound attempts) stay in the text as full cards.
+- **`bildprompt`** (code block): a prompt for image generation (avatar, cover, storyboard). Either just
+  the prompt text (a former `text` block only needs the new language name), or YAML with `prompt`
+  (required), `titel`, `zweck`, `format` (e.g. `"3:2"`, quoted), `werkzeug`, `negativ`, `persona` (wiki
+  link: chip with picture), `bilder` (wiki links to the results: thumbnails that open the image) and
+  `status`. Prompt and negative prompt with copy buttons and character counts, the rest as chips. Stays
+  in the text (a note often holds several drafts).
 - **`lyrics`** (code block): the text exactly as it goes into Suno, metatags in `[…]` included. It is
   the only copy of the text: the Suno card of the same note reads it. The card shows it open, without
   metatags (own lines and inside lines; round brackets and capitals stay, the gaps become one stanza

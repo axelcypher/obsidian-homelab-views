@@ -26,8 +26,8 @@ import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
-import { SONG_BLOCKS, findCodeBlocks, parseSuno, sameBlock } from "./model/song";
-import { renderLyrics } from "./render/song";
+import { SONG_BLOCKS, findCodeBlocks, parseImagePrompt, parseSuno, sameBlock } from "./model/song";
+import { renderImagePrompt, renderLyrics } from "./render/song";
 import { SongTexts, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
 
 const HOVER_SOURCE = "axlc-homelab-views";
@@ -584,6 +584,17 @@ class SongBlock extends MarkdownRenderChild {
 					}
 				}
 				renderLyrics(fresh, this.source, songTitle, env, persona);
+			} else if (this.kind === "bildprompt") {
+				let parsed: unknown;
+				try {
+					parsed = this.source.trim() ? parseYaml(this.source) : null;
+				} catch {
+					// Not YAML: the whole block is the prompt.
+				}
+				const { block, issues } = parseImagePrompt(parsed, this.source);
+				const persona = personaRef(this.plugin, block.persona, this.sourcePath, (p) => this.watched.add(p));
+				const images = block.bilder.map((link) => ({ link, img: env.image?.(link) }));
+				renderImagePrompt(fresh, block, issues, title, env, persona, images);
 			} else {
 				// Read the note with the lyrics first, then draw synchronously like the side column.
 				const texts = new Map<string, SongTexts>();
