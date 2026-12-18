@@ -5,18 +5,26 @@
  */
 import { App, Modal, Notice, TFile, parseYaml, stringifyYaml } from "obsidian";
 import {
+	DEVICE_KINDS,
 	LyricsNotes,
+	SOUND_KINDS,
 	acceptSuggestion,
+	addSound,
 	lyricsNotesData,
 	newAnnotation,
 	parseLyricsNotes,
+	passageAt,
+	removeAnnotation,
+	rhymeLetter,
 	setCodeBlock,
 	setRhyme,
 	setSection,
+	setStress,
 	songLines,
 	updateAnnotation,
+	updateSound,
 } from "./model/annotations";
-import { findCodeBlocks, findLyrics, lyricsStructure } from "./model/song";
+import { findCodeBlocks, findLyrics, lineStress, lyricsStructure, stressPattern } from "./model/song";
 import type { LyricsEdit } from "./render/song";
 
 interface Field {
@@ -25,6 +33,10 @@ interface Field {
 	value?: string;
 	multiline?: boolean;
 	placeholder?: string;
+	/** A choice list instead of a text field */
+	options?: { value: string; label: string }[];
+	/** Suggestions for a text field (free text stays possible) */
+	suggest?: string[];
 }
 interface Choice {
 	label: string;
@@ -52,11 +64,25 @@ class FormModal extends Modal {
 		this.titleEl.setText(this.heading);
 		contentEl.addClass("hv-lyr-modal");
 		if (this.intro) contentEl.createDiv({ cls: "hv-lyr-modal-intro", text: this.intro });
-		const inputs = new Map<string, HTMLInputElement | HTMLTextAreaElement>();
+		const inputs = new Map<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>();
+		let lists = 0;
 		for (const f of this.fields) {
 			const row = contentEl.createDiv("hv-lyr-modal-field");
 			row.createEl("label", { text: f.label });
+			if (f.options) {
+				const sel = row.createEl("select", { cls: "dropdown" });
+				for (const o of f.options) sel.createEl("option", { value: o.value, text: o.label });
+				sel.value = f.value ?? f.options[0]?.value ?? "";
+				inputs.set(f.key, sel);
+				continue;
+			}
 			const input = f.multiline ? row.createEl("textarea") : row.createEl("input", { type: "text" });
+			if (f.suggest?.length && input instanceof HTMLInputElement) {
+				const id = `hv-lyr-list-${Date.now()}-${lists++}`;
+				const dl = row.createEl("datalist", { attr: { id } });
+				for (const v of f.suggest) dl.createEl("option", { value: v });
+				input.setAttribute("list", id);
+			}
 			input.value = f.value ?? "";
 			if (f.placeholder) input.placeholder = f.placeholder;
 			if (f.multiline) (input as HTMLTextAreaElement).rows = 3;
@@ -167,22 +193,30 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 		new FormModal(app, heading, intro, fields, choices, onDone).open();
 
 	return {
-		annotate(index, start, end, art) {
+		annotate(index, start, end, art, toIndex) {
 			const line = shownLines[index];
 			if (!line) return;
-			const passage = line.text.slice(start, end).trim();
+			const last = toIndex !== undefined && toIndex > index ? shownLines[toIndex] : undefined;
+			const passage = last ? `${line.text} … ${last.text}` : line.text.slice(start, end).trim();
 			const fields: Field[] =
 				art === "vorschlag"
 					? [
 							{ key: "ersatz", label: "Ersetzen durch", value: passage, placeholder: "leer = streichen" },
 							{ key: "notiz", label: "Notiz (optional)", multiline: true },
 						]
-					: [{ key: "notiz", label: "Kommentar", multiline: true }];
-			form(art === "vorschlag" ? "Vorschlag" : "Kommentar", `„${passage || line.text}“`, fields, [{ label: "Speichern", value: "ok", cta: true }], (_c, v) =>
+					: art === "stilmittel"
+						? [
+								{ key: "typ", label: "Stilmittel", placeholder: "Anapher, Parallelismus, Steigerung …", suggest: DEVICE_KINDS },
+								{ key: "notiz", label: "Erklärung (optional)", multiline: true },
+							]
+						: [{ key: "notiz", label: "Kommentar", multiline: true }];
+			const heading = art === "vorschlag" ? "Vorschlag" : art === "stilmittel" ? "Stilmittel" : "Kommentar";
+			form(heading, `„${passage || line.text}“`, fields, [{ label: "Speichern", value: "ok", cta: true }], (_c, v) =>
 				void change(app, path, (notes, lyrics) => {
 					const at = lineAt(lyrics, index);
-					if (!at) return stale;
-					const a = newAnnotation(notes, at.lines, index, start, end, art, { notiz: v.notiz, ersatz: v.ersatz, datum: today() });
+					if (!at || (last && !lineAt(lyrics, toIndex!))) return stale;
+					if (art === "stilmittel" && !(v.typ ?? "").trim()) return { error: "Bitte angeben, welches Stilmittel es ist." };
+					const a = newAnnotation(notes, at.lines, index, start, end, art, { notiz: v.notiz, ersatz: v.ersatz, typ: v.typ, datum: today() }, last ? toIndex : undefined);
 					return { notes: { ...notes, anmerkungen: [...notes.anmerkungen, a] } };
 				}),
 			);
@@ -195,11 +229,14 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 				if (!a) return;
 				const fields: Field[] = [];
 				if (a.art === "vorschlag") fields.push({ key: "ersatz", label: "Ersetzen durch", value: a.ersatz ?? "", placeholder: "leer = streichen" });
-				fields.push({ key: "notiz", label: a.art === "vorschlag" ? "Notiz (optional)" : "Kommentar", value: a.notiz ?? "", multiline: true });
-				form(a.art === "vorschlag" ? "Vorschlag bearbeiten" : "Kommentar bearbeiten", `„${a.stelle ?? a.zeile}“`, fields, [{ label: "Speichern", value: "ok", cta: true }], (_c, v) =>
+				if (a.art === "stilmittel") fields.push({ key: "typ", label: "Stilmittel", value: a.typ ?? "", suggest: DEVICE_KINDS });
+				fields.push({ key: "notiz", label: a.art === "vorschlag" ? "Notiz (optional)" : a.art === "stilmittel" ? "Erklärung (optional)" : "Kommentar", value: a.notiz ?? "", multiline: true });
+				const heading = a.art === "vorschlag" ? "Vorschlag bearbeiten" : a.art === "stilmittel" ? "Stilmittel bearbeiten" : "Kommentar bearbeiten";
+				form(heading, `„${a.bis ? `${a.zeile} … ${a.bis}` : (a.stelle ?? a.zeile)}“`, fields, [{ label: "Speichern", value: "ok", cta: true }], (_c, v) =>
 					void change(app, path, (notes) => {
 						const upd: Partial<typeof a> = { notiz: v.notiz?.trim() || undefined };
 						if (a.art === "vorschlag") upd.ersatz = (v.ersatz ?? "").replace(/\s*\n\s*/g, " ");
+						if (a.art === "stilmittel" && (v.typ ?? "").trim()) upd.typ = v.typ.trim();
 						return { notes: updateAnnotation(notes, id, upd) };
 					}),
 				);
@@ -238,14 +275,88 @@ export function lyricsEditor(app: App, path: string, shown: string): LyricsEdit 
 				{ label: "Reimt nicht", value: "none" },
 			];
 			if (manual) choices.push({ label: "Automatisch", value: "auto" });
-			form("Reim der Zeile", `„${line.text}“ (gleicher Buchstabe = reimt sich; landet nicht in den Metatags)`, [{ key: "reim", label: "Buchstabe", value: current === "-" ? "" : current, placeholder: "A, B, C …" }], choices, (c, v) =>
+			form("Reim der Zeile", `„${line.text}“ (gleicher Buchstabe = reimt sich, A′ = unreiner Reim auf A; landet nicht in den Metatags)`, [{ key: "reim", label: "Buchstabe", value: current === "-" ? "" : current, placeholder: "A, B, A′ (unrein) …" }], choices, (c, v) =>
 				void change(app, path, (notes, lyrics) => {
 					if (!lineAt(lyrics, index)) return stale;
-					const letter = (v.reim ?? "").trim().toUpperCase();
-					if (c === "set" && !/^[A-Z]$/.test(letter)) return { error: "Bitte genau einen Buchstaben A–Z angeben." };
+					const letter = rhymeLetter(v.reim ?? "");
+					if (c === "set" && !/^[A-Z]′?$/.test(letter)) return { error: "Bitte einen Buchstaben A–Z angeben, für einen unreinen Reim mit ′ (z. B. A′)." };
 					return { notes: setRhyme(notes, line.text, c === "auto" ? undefined : c === "none" ? "-" : letter) };
 				}),
 			);
+		},
+		remove(id) {
+			void change(app, path, (notes) => ({ notes: removeAnnotation(notes, id) }));
+		},
+		connect(index, start, end) {
+			const line = shownLines[index];
+			if (!line) return;
+			const file = app.vault.getAbstractFileByPath(path);
+			if (!(file instanceof TFile)) return;
+			void app.vault.cachedRead(file).then((note) => {
+				const groups = readLyricsNotes(note).notes.klang;
+				const options = [
+					{ value: "", label: "Neue Gruppe" },
+					...groups.map((g) => ({ value: g.id, label: `${g.art}${g.laut ? ` ${g.laut}` : ""}: ${g.stellen.map((p) => p.stelle).join(", ")}` })),
+				];
+				form(
+					"Klang verbinden",
+					`„${line.text.slice(start, end).trim()}“ (Wörter, die klanglich zusammengehören; landet nicht in den Metatags)`,
+					[
+						{ key: "gruppe", label: "Gruppe", options, value: groups.length ? groups[groups.length - 1].id : "" },
+						{ key: "art", label: "Art (nur neue Gruppe)", placeholder: "Assonanz, Binnenreim, Alliteration …", suggest: SOUND_KINDS },
+						{ key: "laut", label: "Laut (optional, nur neue Gruppe)", placeholder: "/aɪ/" },
+					],
+					[{ label: "Speichern", value: "ok", cta: true }],
+					(_c, v) =>
+						void change(app, path, (notes, lyrics) => {
+							const at = lineAt(lyrics, index);
+							if (!at) return stale;
+							const p = passageAt(at.lines, index, start, end);
+							if (!p) return { error: "Bitte zuerst Wörter markieren." };
+							return { notes: addSound(notes, v.gruppe || undefined, p, { art: v.art, laut: v.laut }) };
+						}),
+				);
+			});
+		},
+		sound(group, passage) {
+			const file = app.vault.getAbstractFileByPath(path);
+			if (!(file instanceof TFile)) return;
+			void app.vault.cachedRead(file).then((note) => {
+				const g = readLyricsNotes(note).notes.klang.find((x) => x.id === group);
+				if (!g) return;
+				const p = passage !== undefined ? g.stellen[passage] : undefined;
+				const choices: Choice[] = [{ label: "Speichern", value: "ok", cta: true }];
+				if (p) choices.push({ label: `„${p.stelle}“ herausnehmen`, value: "remove" });
+				choices.push({ label: "Gruppe löschen", value: "drop", warning: true });
+				form(
+					"Klang-Gruppe",
+					g.stellen.map((x) => x.stelle).join(" · "),
+					[
+						{ key: "art", label: "Art", value: g.art, suggest: SOUND_KINDS },
+						{ key: "laut", label: "Laut (optional)", value: g.laut ?? "", placeholder: "/aɪ/" },
+					],
+					choices,
+					(c, v) =>
+						void change(app, path, (notes) => ({
+							notes:
+								c === "drop"
+									? updateSound(notes, group, { drop: true })
+									: c === "remove"
+										? updateSound(notes, group, { remove: passage })
+										: updateSound(notes, group, { art: v.art, laut: v.laut }),
+						})),
+				);
+			});
+		},
+		stress(index, syllable, meter) {
+			const line = shownLines[index];
+			if (!line || syllable < 0 || syllable >= meter.length) return;
+			const next = meter.slice(0, syllable) + (meter[syllable] === "/" ? "x" : "/") + meter.slice(syllable + 1);
+			const guess = stressPattern(lineStress(line.text));
+			void change(app, path, (notes, lyrics) => {
+				if (!lineAt(lyrics, index)) return stale;
+				return { notes: setStress(notes, line.text, next === guess ? undefined : next) };
+			});
 		},
 	};
 }

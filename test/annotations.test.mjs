@@ -49,7 +49,7 @@ test("annotations: parse, defaults and data round trip", () => {
 	const data = lyricsNotesData(notes);
 	assert.deepEqual(Object.keys(data), ["anmerkungen", "gliederung", "reime"]);
 	assert.deepEqual(data.anmerkungen[0], { id: "a1", zeile: "The lamps are burning bright", stelle: "burning", art: "vorschlag", ersatz: "glowing", status: "offen" });
-	assert.deepEqual(parseLyricsNotes(null).notes, { anmerkungen: [], gliederung: [], reime: [] });
+	assert.deepEqual(parseLyricsNotes(null).notes, { anmerkungen: [], gliederung: [], reime: [], klang: [], betonung: [] });
 });
 
 test("annotations: clean line keeps positions in the written line", () => {
@@ -164,4 +164,55 @@ test("annotations: code block set or appended", () => {
 		"# Song\n\ntext\n\n## Anmerkungen\n\n```annotationen\na: 1\n```\n",
 	);
 	assert.equal(setCodeBlock("a\r\n```x\r\n1\r\n```\r\n", "x", "2"), "a\r\n```x\r\n2\r\n```\r\n");
+});
+
+import * as core2 from "../build/test/core.mjs";
+
+test("analysis: impure rhyme A′ only between stressed endings", () => {
+	const { rhymeScheme } = core2;
+	const lines = ["Every window shows the same", "Every mirror tells me lies", "Stay"];
+	const r = rhymeScheme(lines);
+	assert.equal(r[2].rhyme, "A′");
+	assert.equal(core2.rhymeBase("A′"), "A");
+});
+
+test("analysis: stress guess per syllable", () => {
+	const { lineStress, stressPattern } = core2;
+	assert.equal(stressPattern(lineStress("I talk until the streetlights die")), "x/x/x/x/");
+});
+
+test("analysis: sound groups, stress and stilmittel are kept in the block", () => {
+	const { notes, issues } = parseLyricsNotes({
+		anmerkungen: [{ id: "a1", zeile: "I walk the street at night", bis: "The lamps are burning bright", art: "stilmittel", typ: "Parallelismus", status: "erledigt" }],
+		klang: [{ id: "k1", art: "Assonanz", laut: "/aɪ/", stellen: [{ zeile: "I walk the street at night", stelle: "night" }] }],
+		betonung: [{ zeile: "The lamps are burning bright", muster: "x/x/x/" }, { zeile: "x", muster: "abc" }],
+	});
+	assert.equal(notes.anmerkungen[0].status, "offen");
+	assert.equal(notes.klang[0].stellen.length, 1);
+	assert.equal(notes.betonung.length, 1);
+	assert.ok(issues.length >= 1);
+	const data = lyricsNotesData(notes);
+	assert.equal(data.anmerkungen[0].status, undefined);
+	assert.equal(data.anmerkungen[0].bis, "The lamps are burning bright");
+	assert.deepEqual(data.klang[0].stellen, [{ zeile: "I walk the street at night", stelle: "night" }]);
+	const v = annotateLyrics(LYRICS, notes);
+	assert.equal(v.devices[0].from, 0);
+	assert.equal(v.devices[0].to, 1);
+	assert.equal(v.stanzas[0].lines[1].meter, "x/x/x/");
+	assert.equal(v.stanzas[0].lines[1].manualStress, true);
+});
+
+test("analysis: add a passage to a sound group, change and drop it", () => {
+	const { addSound, updateSound, passageAt, setStress } = core2;
+	const lines = songLines(lyricsStructure(LYRICS));
+	const p = passageAt(lines, 1, 14, 21);
+	assert.equal(p.stelle, "burning");
+	let n = addSound(parseLyricsNotes(null).notes, undefined, p, { art: "Assonanz" });
+	assert.equal(n.klang[0].id, "k1");
+	n = addSound(n, "k1", passageAt(lines, 0, 0, 1));
+	assert.equal(n.klang[0].stellen.length, 2);
+	n = updateSound(n, "k1", { laut: "/aɪ/", remove: 0 });
+	assert.deepEqual([n.klang[0].laut, n.klang[0].stellen.length], ["/aɪ/", 1]);
+	assert.equal(updateSound(n, "k1", { drop: true }).klang.length, 0);
+	assert.equal(setStress(n, "x", "x/").betonung.length, 1);
 });
