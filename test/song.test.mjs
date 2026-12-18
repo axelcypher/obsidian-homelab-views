@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { core, y } from "./helpers.mjs";
 
-const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock, parseAlbum, albumTracks } = core;
+const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock, parseAlbum, albumTracks, parseImagePrompt } = core;
 
 describe("persona", () => {
 	test("reads the profile with image, voice, colours and album link", () => {
@@ -200,5 +200,44 @@ jahr: 2026
 		assert.equal(t.title, "Do That Again");
 		const [m] = albumTracks("X", "_Album X", [{ path: "0 Back.md", name: "0 Back", album: "X", track: 9 }], []);
 		assert.equal(m.title, "0 Back");
+	});
+});
+
+describe("bildprompt", () => {
+	test("plain text is the whole prompt", () => {
+		const src = "Create an anime character sheet.\nLandscape 3:2.\n";
+		const { block, issues } = parseImagePrompt(undefined, src);
+		assert.equal(block.prompt, "Create an anime character sheet.\nLandscape 3:2.");
+		assert.equal(issues.length, 0);
+	});
+
+	test("YAML with fields, links and unknown keys", () => {
+		const { block, issues } = parseImagePrompt(
+			y(`
+titel: Avatar Entwurf 3
+zweck: Avatar
+format: "3:2"
+persona: "[[Half Past Awake]]"
+prompt: |-
+  Create a NEW refined original anime VTuber reference sheet.
+negativ: lettering, watermark
+bilder:
+  - "![[avatar-3.png]]"
+  - "[[avatar-3b.png]]"
+seed: 4
+`),
+			"",
+		);
+		assert.equal(block.prompt, "Create a NEW refined original anime VTuber reference sheet.");
+		assert.equal(block.persona, "Half Past Awake");
+		assert.deepEqual(block.bilder, ["avatar-3.png", "avatar-3b.png"]);
+		assert.equal(block.format, "3:2");
+		assert.equal(issues.length, 1);
+		assert.match(issues[0].field, /seed/);
+	});
+
+	test("an empty block is an error", () => {
+		const { issues } = parseImagePrompt(null, "  ");
+		assert.ok(issues.some((i) => i.severity === "error"));
 	});
 });

@@ -8,7 +8,7 @@ import { Checker, Issue, Raw, isObject, show } from "./check";
 import { linkName } from "./monitoring";
 
 export const PERSONA_KEY = "persona";
-export const SONG_BLOCKS = ["suno", "lyrics"] as const;
+export const SONG_BLOCKS = ["suno", "lyrics", "bildprompt"] as const;
 
 /** One line of the profile: label and text. */
 export type PersonaLine = [label: string, text: string];
@@ -303,6 +303,70 @@ export function albumTracks(titel: string, albumNote: string, candidates: TrackC
 			status: plain(c.status),
 		};
 	});
+}
+
+/* ------------------------------------------------------------ bildprompt */
+
+/** A prompt for image generation (code block `bildprompt`). */
+export interface ImagePrompt {
+	prompt: string;
+	titel?: string;
+	/** Avatar, Cover, Storyboard … */
+	zweck?: string;
+	/** 3:2, 1:1 … */
+	format?: string;
+	werkzeug?: string;
+	negativ?: string;
+	/** Link target of the persona note */
+	persona?: string;
+	/** Link targets of generated images */
+	bilder: string[];
+	status?: string;
+}
+
+export interface ParsedImagePrompt {
+	block: ImagePrompt;
+	issues: Issue[];
+}
+
+const IMAGE_FIELDS = ["prompt", "titel", "zweck", "format", "werkzeug", "negativ", "persona", "bilder", "status"];
+
+/**
+ * Either YAML with `prompt` and the other fields, or just the prompt text (then the
+ * whole block is the prompt, so a ```text block only needs a new language name).
+ */
+export function parseImagePrompt(parsed: unknown, source: string): ParsedImagePrompt {
+	const issues: Issue[] = [];
+	const c = new Checker(issues, "bildprompt");
+	if (!isObject(parsed) || !("prompt" in parsed)) {
+		const prompt = source.replace(/\r\n?/g, "\n").trim();
+		if (!prompt) c.error("prompt", "fehlt: Prompt-Text oder YAML mit prompt");
+		return { block: { prompt, bilder: [] }, issues };
+	}
+	c.unknownKeys(parsed, IMAGE_FIELDS);
+	const link = (v: string | undefined) => (v ? wikiValue(v).link ?? v : undefined);
+	const bilder: string[] = [];
+	const b = parsed.bilder;
+	const addImage = (v: unknown, field: string) => {
+		if (typeof v === "string" && v.trim()) bilder.push(link(v.trim())!);
+		else c.error(field, `muss ein Wiki-Link sein, ist ${show(v)}`);
+	};
+	if (Array.isArray(b)) b.forEach((v, i) => addImage(v, `bilder[${i}]`));
+	else if (b !== undefined && b !== null) addImage(b, "bilder");
+	return {
+		block: {
+			prompt: text(c, parsed, "prompt", true) ?? "",
+			titel: text(c, parsed, "titel"),
+			zweck: text(c, parsed, "zweck"),
+			format: text(c, parsed, "format"),
+			werkzeug: text(c, parsed, "werkzeug"),
+			negativ: text(c, parsed, "negativ"),
+			persona: link(text(c, parsed, "persona")),
+			bilder,
+			status: text(c, parsed, "status"),
+		},
+		issues,
+	};
 }
 
 /* ------------------------------------------------------------------ suno */

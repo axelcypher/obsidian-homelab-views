@@ -4,7 +4,7 @@
  */
 import type { Issue } from "../model/check";
 import { NoteRef, noteRef } from "../model/index";
-import { Album, AlbumTrack, Persona, PersonaColor, SunoBlock, lyricsForSuno, lyricsPieces, lyricsStanzas, sunoLimits } from "../model/song";
+import { Album, AlbumTrack, ImagePrompt, Persona, PersonaColor, SunoBlock, lyricsForSuno, lyricsPieces, lyricsStanzas, sunoLimits } from "../model/song";
 import { el, txt } from "./dom";
 import type { RenderEnv } from "./env";
 import { icon, issuesView } from "./common";
@@ -410,5 +410,61 @@ export function renderLyrics(parent: HTMLElement, text: string, title: string, e
 	if (!stanzas.length) el(body, "div", { cls: "hv-empty", text: "Der lyrics-Block ist leer." });
 	const cols = el(body, "div", "hv-lyr-cols");
 	for (const st of stanzas) el(cols, "p", { cls: "hv-lyr-stanza", text: st });
+	return root;
+}
+
+/* ------------------------------------------------------------ bildprompt */
+
+/** The image prompt card: prompt and negative prompt with copy buttons, settings as chips, results as thumbnails. */
+export function renderImagePrompt(
+	parent: HTMLElement,
+	block: ImagePrompt,
+	issues: Issue[],
+	title: string,
+	env: RenderEnv,
+	persona?: PersonaRef,
+	images: { link: string; img?: ImageRef }[] = [],
+): HTMLElement {
+	const root = el(parent, "div", "hv-root hv-note");
+	const card = el(root, "div", `hv-card hv-sg hv-imgp${issues.some((i) => i.severity === "error") ? " has-errors" : ""}`);
+	const head = el(card, "div", "hv-sg-head");
+	icon(el(head, "span", "hv-sg-logo"), env, "image", "hv-icon");
+	const ht = el(head, "div", "hv-sg-head-text");
+	el(ht, "div", { cls: "hv-sg-title", text: "Bild-Prompt" });
+	el(ht, "div", { cls: "hv-sg-sub", text: [block.titel ?? title, block.zweck].filter(Boolean).join(" · ") });
+	if (persona) personaChip(head, persona, env);
+
+	const field = (label: string, value: string) => {
+		const sec = el(card, "div", "hv-sg-sec");
+		const line = el(sec, "div", "hv-sg-sec-head");
+		el(line, "span", { cls: "hv-sg-label", text: label });
+		el(line, "span", { cls: "hv-sg-count", text: `${value.length.toLocaleString("de-DE")} Z.`, title: "Zeichen" });
+		copyBox(sec, value, env, `${label} kopieren`);
+	};
+	if (block.prompt) field("Prompt", block.prompt);
+	if (block.negativ) field("Negativ", block.negativ);
+
+	const knobs: [string, string][] = [];
+	if (block.format) knobs.push(["Format", block.format]);
+	if (block.werkzeug) knobs.push(["Werkzeug", block.werkzeug]);
+	if (block.status) knobs.push(["Status", block.status]);
+	if (knobs.length) {
+		const row = el(card, "div", "hv-sg-knobs");
+		for (const [k, v] of knobs) {
+			const chip = el(row, "span", "hv-sg-knob");
+			txt(chip, `${k} `);
+			el(chip, "b", { text: v });
+		}
+	}
+	if (images.length) {
+		const sec = el(card, "div", "hv-sg-sec");
+		el(el(sec, "div", "hv-sg-sec-head"), "span", { cls: "hv-sg-label", text: images.length === 1 ? "Ergebnis" : `Ergebnisse (${images.length})` });
+		const grid = el(sec, "div", "hv-imgp-grid");
+		for (const im of images) {
+			if (im.img) image(grid, im.img, "hv-imgp-thumb", im.link, env, "image");
+			else el(grid, "div", { cls: "hv-imgp-missing", text: `Bild nicht gefunden: ${im.link}` });
+		}
+	}
+	if (issues.length) issuesView(el(card, "div", "hv-sg-sec"), issues, "", env);
 	return root;
 }

@@ -30,8 +30,8 @@ import { parseNav, sortSets } from "../src/nav/model";
 import { renderNavPanel, expandTo, NavState } from "../src/nav/render";
 import { parseTable, tableKind, tableOptions } from "../src/model/tables";
 import { renderTable } from "../src/render/tables";
-import { ALBUM_KEY, PERSONA_KEY, albumTracks, findCodeBlocks, findLyrics, parseAlbum, parsePersona, parseSuno } from "../src/model/song";
-import { renderAlbum, renderLyrics, renderPersona, renderSuno } from "../src/render/song";
+import { ALBUM_KEY, PERSONA_KEY, albumTracks, findCodeBlocks, findLyrics, parseAlbum, parseImagePrompt, parsePersona, parseSuno } from "../src/model/song";
+import { renderAlbum, renderImagePrompt, renderLyrics, renderPersona, renderSuno } from "../src/render/song";
 
 declare const __RECORDS__: NoteRecord[];
 declare const __TREES__: { path: string; source: string }[];
@@ -125,6 +125,7 @@ const ICONS: Record<string, string> = {
 	group: '<path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/>',
 	"drafting-compass": '<path d="m12.99 6.74 1.93 3.44"/><path d="M19.136 12a10 10 0 0 1-14.271 0"/><path d="m21 21-2.16-3.84"/><path d="m3 21 8.02-14.26"/><circle cx="12" cy="5" r="2"/>',
 	braces: '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
+	image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
 	"list-music": '<path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/>',
 	"disc-3": '<circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/>',
 	"audio-waveform": '<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/>',
@@ -384,6 +385,33 @@ else if (view === "nav") {
 	expandTo(sets[0], "k3s-Update von Hand", state, (l) => resolve(l.target));
 	const draw = () => renderNavPanel(content, { sets, activePath: "authentik" }, state, navEnv, () => {});
 	draw();
+}
+else if (view === "bildprompt") {
+	// Two bildprompt blocks as SongBlock renders them: YAML with fields and result, then plain text.
+	header("Beispiel-Persona", [["tags", "musik · persona · beispiel"], ["status", "entwurf"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	const pRec = __RECORDS__.find((r) => r.path === "Beispiel-Persona.md");
+	const p = pRec ? parsePersona(pRec.frontmatter?.[PERSONA_KEY]).persona : undefined;
+	const personaRef = p ? { name: p.name, target: noteRef(pRec!.path), thumb: p.bild ? env.image!(p.bild) : undefined } : undefined;
+	el(md, "h2", { text: "Avatar · Entwurf 2" });
+	const yamlSrc = `titel: Avatar Entwurf 2
+zweck: Avatar
+format: "3:2"
+werkzeug: ChatGPT
+status: gewählt
+persona: "[[Beispiel-Persona]]"
+prompt: |-
+  Original anime VTuber reference sheet for the radio singer Rin Aokaze, age 22. Landscape 3:2, plain charcoal grey studio backdrop. Exactly two matching illustrations of the same character: left a complete front view with margin around head and shoes, right a larger close-up from waist to head. Teal bob with rust streaks, headphones with a small antenna, oversized petrol jacket with a rust signal stripe.
+negativ: lettering, labels, watermark, extra limbs
+bilder:
+  - "[[Beispiel-Persona.svg]]"
+  - "[[Beispiel-Album.svg]]"`;
+	const a = parseImagePrompt(yaml.load(yamlSrc), yamlSrc);
+	renderImagePrompt(el(md, "div", "block-language-bildprompt"), a.block, a.issues, "Beispiel-Persona", env, personaRef, a.block.bilder.map((link) => ({ link, img: env.image!(link) })));
+	el(md, "h2", { text: "Avatar · Entwurf 1" });
+	const plainSrc = "Create a polished original anime-style character sheet for the radio singer Rin Aokaze. Landscape 3:2, plain flat dark charcoal grey background. Exactly TWO matched drawings of the same young woman side by side.";
+	const b = parseImagePrompt(undefined, plainSrc);
+	renderImagePrompt(el(md, "div", "block-language-bildprompt"), b.block, b.issues, "Beispiel-Persona", env);
 }
 else if (view.startsWith("album-")) {
 	// album-side (wide window), album-top, album-row (phone, folded), album-row-open.
