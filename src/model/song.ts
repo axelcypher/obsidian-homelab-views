@@ -8,7 +8,7 @@ import { Checker, Issue, Raw, isObject, show } from "./check";
 import { linkName } from "./monitoring";
 
 export const PERSONA_KEY = "persona";
-export const SONG_BLOCKS = ["suno", "lyrics", "bildprompt", "diskografie", "trackliste"] as const;
+export const SONG_BLOCKS = ["suno", "lyrics", "bildprompt", "diskografie", "trackliste", "annotationen"] as const;
 
 /** One line of the profile: label and text. */
 export type PersonaLine = [label: string, text: string];
@@ -845,6 +845,8 @@ export function lyricsAnalysis(stanzas: string[]): LyricsLine[][] {
 export interface LyricsTextLine {
 	text: string;
 	raw: string;
+	/** Line number in the lyrics block (from 0) */
+	at: number;
 }
 
 /** A stanza with the metatags on their own lines before it and its section, if one is named. */
@@ -885,14 +887,14 @@ export function lyricsStructure(text: string): LyricsStructure {
 		if (cur?.lines.length) stanzas.push(cur);
 		cur = null;
 	};
-	for (const rawLine of text.replace(/\r\n?/g, "\n").split("\n")) {
+	text.replace(/\r\n?/g, "\n").split("\n").forEach((rawLine, at) => {
 		const raw = rawLine.trim();
 		const clean = raw.replace(/\[[^\]\n]*\]/g, "").trim();
 		if (clean === "") {
 			close();
 			const tags = raw.match(/\[[^\]\n]*\]/g);
 			if (tags) pending.push(...tags);
-			continue;
+			return;
 		}
 		if (!cur) {
 			cur = { tags: pending, lines: [] };
@@ -901,8 +903,8 @@ export function lyricsStructure(text: string): LyricsStructure {
 			const named = [...cur.tags, ...(lead ? [lead[1]] : [])].map(sectionName).find(Boolean);
 			if (named) cur.section = named;
 		}
-		cur.lines.push({ text: clean.replace(/\s{2,}/g, " "), raw });
-	}
+		cur.lines.push({ text: clean.replace(/\s{2,}/g, " "), raw, at });
+	});
 	close();
 	return { stanzas, end: pending };
 }

@@ -2309,7 +2309,7 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-sg-fold-body { padding: 0 14px 12px; }
 .hv-sg-raw { max-height: 420px; overflow: auto; padding: 10px 12px; border: 1px solid var(--hv-border); border-radius: var(--hv-radius-m); background: var(--hv-bg-soft); font-family: var(--font-monospace); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .hv-sg-tag { padding: 0 3px; border-radius: 4px; background: var(--hv-tint); color: var(--hv-ink); }
-.hv-sg-actions { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.hv-sg-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; margin-left: auto; max-width: 100%; }
 .hv-lyr-body { container-type: inline-size; padding: 16px 20px 4px; border-top: 1px solid var(--hv-border); }
 /* Stanzas are divs with their own spacing: no paragraph margins of the theme, nothing above the first line. */
 .hv-root .hv-lyr-stanza { margin: 0 0 14px; padding: 0; font-size: var(--font-text-size); line-height: 1.6; break-inside: avoid; user-select: text; }
@@ -2340,6 +2340,51 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-lyr-toggle { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--hv-border); font-size: var(--font-ui-smaller); color: var(--text-muted); cursor: pointer; user-select: none; }
 .hv-lyr-toggle:hover { color: var(--text-normal); border-color: var(--hv-border-strong); }
 .hv-lyr-toggle.is-on { color: var(--hv-ink); background: var(--hv-tint); border-color: transparent; font-weight: 600; }
+/* lyrics: annotations, manual sections and rhymes (stored in the annotationen block, never as metatags) */
+.hv-lyr { position: relative; }
+.hv-lyr-toggle-count { margin-left: 5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 10px; line-height: 16px; text-align: center; color: var(--text-on-accent); background: var(--color-orange); }
+.hv-lyr .is-clickable { cursor: pointer; }
+.hv-lyr.show-reim .hv-lyr-rhyme.is-clickable:hover { outline: 1px solid var(--hv-border-strong); }
+.hv-lyr.show-reim .hv-lyr-rhyme.is-manual { text-decoration: underline dotted; text-underline-offset: 2px; }
+.hv-lyr .hv-lyr-section.is-empty { display: none; }
+.hv-lyr.is-editable.show-gliederung .hv-lyr-section.is-empty { display: inline-block; font-weight: 500; color: var(--text-faint); background: transparent; border: 1px dashed var(--hv-border); opacity: 0; transition: opacity 0.15s; }
+.hv-lyr.is-editable.show-gliederung .hv-lyr-stanza:hover .hv-lyr-section.is-empty, .hv-lyr.is-editable.show-gliederung .hv-lyr-section.is-empty:focus { opacity: 1; }
+.hv-lyr.show-gliederung .hv-lyr-section.is-manual { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hv-c) 45%, transparent); }
+.hv-lyr.show-gliederung .hv-lyr-section.is-clickable:hover { filter: brightness(1.1); }
+.hv-lyr-sugg, .hv-lyr-ann, .hv-lyr-notes, .hv-lyr-menu { display: none; }
+.hv-lyr.show-anmerkungen .hv-lyr-mark { text-decoration: underline 2px; text-underline-offset: 3px; border-radius: 2px; cursor: pointer; }
+.hv-lyr.show-anmerkungen .hv-lyr-mark.is-kommentar { text-decoration-color: var(--color-yellow); background: rgba(var(--color-yellow-rgb), 0.14); }
+.hv-lyr.show-anmerkungen .hv-lyr-mark.is-vorschlag { text-decoration-color: var(--color-blue); background: rgba(var(--color-blue-rgb), 0.12); text-decoration-style: wavy; text-decoration-thickness: 1px; }
+.hv-lyr.show-anmerkungen .hv-lyr-mark.is-hot { background: rgba(var(--color-orange-rgb), 0.3); }
+.hv-lyr.show-anmerkungen .hv-lyr-sugg { display: inline; user-select: none; font-size: 0.9em; color: var(--color-blue); }
+.hv-lyr.show-anmerkungen .hv-lyr-ann { display: inline-block; flex: none; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: 10px; line-height: 18px; text-align: center; color: var(--text-on-accent); background: var(--color-orange); user-select: none; align-self: center; }
+.hv-lyr.show-anmerkungen .hv-lyr-notes { display: block; margin: 4px 0 14px; padding-top: 12px; border-top: 1px dashed var(--hv-border); }
+.hv-lyr-notes-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.hv-lyr-notes-hint { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.hv-lyr-note { margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--hv-border); border-left: 3px solid var(--color-yellow); font-size: var(--font-ui-small); transition: background 0.3s; }
+.hv-lyr-note.is-vorschlag { border-left-color: var(--color-blue); }
+.hv-lyr-note.is-flash { background: rgba(var(--color-orange-rgb), 0.16); }
+.hv-lyr-note:not(.is-offen) { opacity: 0.75; }
+.hv-lyr-note-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.hv-lyr-note-kind { font-size: var(--font-ui-smaller); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.hv-lyr-note-old { color: var(--text-normal); }
+.hv-lyr-note.is-vorschlag .hv-lyr-note-old { text-decoration: line-through; text-decoration-color: var(--text-faint); }
+.hv-lyr-note-new { color: var(--color-blue); font-weight: 600; }
+.hv-lyr-note-text { margin-top: 4px; color: var(--text-normal); white-space: pre-wrap; }
+.hv-lyr-note-meta { margin-top: 4px; font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.hv-lyr-note-meta:empty { display: none; }
+.hv-lyr-note-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.hv-root .hv-lyr-note-btn { height: auto; padding: 2px 10px; font-size: var(--font-ui-smaller); }
+.hv-lyr-notes-done > summary { cursor: pointer; margin: 4px 0 8px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.hv-lyr-notes-manual { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.hv-lyr.show-anmerkungen .hv-lyr-menu.is-open { display: flex; position: absolute; z-index: 30; gap: 4px; padding: 4px; border-radius: 8px; background: var(--background-primary); border: 1px solid var(--hv-border-strong); box-shadow: var(--shadow-s); }
+.hv-root .hv-lyr-menu-btn { height: auto; padding: 3px 10px; font-size: var(--font-ui-small); }
+.hv-lyr-annsum-row { margin: 2px 0; font-size: var(--font-ui-small); }
+.hv-lyr-annsum-hint { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.hv-lyr-modal-intro { margin-bottom: 10px; color: var(--text-muted); }
+.hv-lyr-modal-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.hv-lyr-modal-field label { font-size: var(--font-ui-small); color: var(--text-muted); }
+.hv-lyr-modal-field input, .hv-lyr-modal-field textarea { width: 100%; }
 @container (min-width: 640px) {
 	.hv-lyr-cols { columns: 2; column-gap: 40px; }
 }
