@@ -4,7 +4,7 @@
  */
 import { TFile, getLinkpath, parseYaml } from "obsidian";
 import type HomelabViewsPlugin from "./main";
-import { NoteRef, isPrivatePath, noteRef } from "./model/index";
+import { NoteRef, isArchivePath, isPrivatePath, noteRef } from "./model/index";
 import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, Release, TrackCandidate, albumTracks, findCodeBlocks, findLyrics, parseAlbum, parsePersona, parseSuno } from "./model/song";
 import { el } from "./render/dom";
 import { PersonaRef, renderSuno } from "./render/song";
@@ -93,12 +93,12 @@ export function collectAlbumTracks(plugin: HomelabViewsPlugin, file: TFile, tite
 	return albumTracks(titel, file.basename, candidates, links);
 }
 
-/** Every note with a valid `albumkarte` (outside private folders), with its song count. */
+/** Every note with a valid `albumkarte` (outside private and archive folders), with its song count. */
 export function collectReleases(plugin: HomelabViewsPlugin): Release[] {
 	const { metadataCache, vault } = plugin.app;
 	const out: Release[] = [];
 	for (const file of vault.getMarkdownFiles()) {
-		if (isPrivatePath(file.path)) continue;
+		if (isPrivatePath(file.path) || isArchivePath(file.path)) continue;
 		const raw = metadataCache.getFileCache(file)?.frontmatter?.[ALBUM_KEY];
 		if (raw === undefined) continue;
 		const { album } = parseAlbum(raw);

@@ -2311,7 +2311,23 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-sg-tag { padding: 0 3px; border-radius: 4px; background: var(--hv-tint); color: var(--hv-ink); }
 .hv-sg-actions { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 .hv-lyr-body { container-type: inline-size; padding: 16px 20px 4px; border-top: 1px solid var(--hv-border); }
-.hv-lyr-stanza { margin: 0 0 14px; white-space: pre-line; font-size: var(--font-text-size); line-height: 1.6; break-inside: avoid; user-select: text; }
+.hv-lyr-stanza { margin: 0 0 14px; font-size: var(--font-text-size); line-height: 1.6; break-inside: avoid; user-select: text; }
+/* One line of the lyrics card; rhyme letter and syllables only while switched on. */
+.hv-lyr-line { display: flex; align-items: baseline; gap: 8px; }
+.hv-lyr-text { flex: 1; min-width: 0; }
+.hv-lyr-rhyme, .hv-lyr-syl { display: none; flex: none; user-select: none; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.hv-lyr.show-reim .hv-lyr-rhyme { display: inline-block; width: 1.4em; text-align: center; border-radius: 4px; }
+.hv-lyr.show-silben .hv-lyr-syl { display: inline-block; min-width: 1.6em; text-align: right; }
+.hv-lyr-rhyme.is-rhymed { font-weight: 700; }
+.hv-lyr .hv-rhyme-0 { color: var(--color-pink); background: rgba(var(--color-pink-rgb), 0.14); }
+.hv-lyr .hv-rhyme-1 { color: var(--color-cyan); background: rgba(var(--color-cyan-rgb), 0.14); }
+.hv-lyr .hv-rhyme-2 { color: var(--color-orange); background: rgba(var(--color-orange-rgb), 0.14); }
+.hv-lyr .hv-rhyme-3 { color: var(--color-green); background: rgba(var(--color-green-rgb), 0.14); }
+.hv-lyr .hv-rhyme-4 { color: var(--color-purple); background: rgba(var(--color-purple-rgb), 0.14); }
+.hv-lyr .hv-rhyme-5 { color: var(--color-yellow); background: rgba(var(--color-yellow-rgb), 0.18); }
+.hv-lyr-toggle { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--hv-border); font-size: var(--font-ui-smaller); color: var(--text-muted); cursor: pointer; user-select: none; }
+.hv-lyr-toggle:hover { color: var(--text-normal); border-color: var(--hv-border-strong); }
+.hv-lyr-toggle.is-on { color: var(--hv-ink); background: var(--hv-tint); border-color: transparent; font-weight: 600; }
 @container (min-width: 640px) {
 	.hv-lyr-cols { columns: 2; column-gap: 40px; }
 }

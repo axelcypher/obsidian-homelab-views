@@ -13,6 +13,7 @@ import {
 	ReleaseGroup,
 	SunoBlock,
 	Tracklist,
+	lyricsAnalysis,
 	lyricsForSuno,
 	lyricsPieces,
 	lyricsStanzas,
@@ -510,9 +511,47 @@ export function renderSuno(
 /* ---------------------------------------------------------------- lyrics */
 
 /** The lyrics card: the shared text without metatags, open by default, copy without tags. */
-export function renderLyrics(parent: HTMLElement, text: string, title: string, env: RenderEnv, persona?: string): HTMLElement {
+/** What the lyrics card shows besides the text (toggles in its head, remembered by the host). */
+export interface LyricsView {
+	reim: boolean;
+	silben: boolean;
+}
+
+/** Small toggle chip in a card head; does not open or close the card. */
+function toggleChip(parent: HTMLElement, label: string, title: string, on: boolean, flip: (on: boolean) => void): HTMLElement {
+	const b = el(parent, "span", { cls: `hv-lyr-toggle${on ? " is-on" : ""}`, text: label, title, attr: { role: "button", tabindex: "0", "aria-pressed": String(on) } });
+	const run = (e: Event) => {
+		e.preventDefault();
+		e.stopPropagation();
+		const next = !b.classList.contains("is-on");
+		b.classList.toggle("is-on", next);
+		b.setAttribute("aria-pressed", String(next));
+		flip(next);
+	};
+	b.addEventListener("click", run);
+	b.addEventListener("keydown", (e) => {
+		if (e.key === "Enter" || e.key === " ") run(e);
+	});
+	return b;
+}
+
+export function renderLyrics(
+	parent: HTMLElement,
+	text: string,
+	title: string,
+	env: RenderEnv,
+	persona?: string,
+	view: LyricsView = { reim: false, silben: false },
+	onView?: (view: LyricsView) => void,
+): HTMLElement {
 	const root = el(parent, "div", "hv-root hv-note");
 	const d = el(root, "details", { cls: "hv-card hv-sg hv-lyr", attr: { "data-hv-key": "lyrics", open: "" } });
+	const state = { ...view };
+	const apply = () => {
+		d.classList.toggle("show-reim", state.reim);
+		d.classList.toggle("show-silben", state.silben);
+	};
+	apply();
 	const s = el(d, "summary", "hv-sg-head");
 	icon(el(s, "span", "hv-sg-logo"), env, "mic-vocal", "hv-icon");
 	const ht = el(s, "div", "hv-sg-head-text");
@@ -520,12 +559,31 @@ export function renderLyrics(parent: HTMLElement, text: string, title: string, e
 	el(ht, "div", { cls: "hv-sg-sub", text: [persona, "Lyrics"].filter(Boolean).join(" · ") });
 	const stanzas = lyricsStanzas(text);
 	const actions = el(s, "span", "hv-sg-actions");
+	const flip = (key: keyof LyricsView) => (on: boolean) => {
+		state[key] = on;
+		apply();
+		onView?.({ ...state });
+	};
+	toggleChip(actions, "Reim", "Reimschema ein- oder ausblenden (Näherung nach der Schreibweise)", state.reim, flip("reim"));
+	toggleChip(actions, "Silben", "Silbenzahl je Zeile ein- oder ausblenden (Näherung; Begleitstimmen in Klammern zählen nicht)", state.silben, flip("silben"));
 	copyButton(actions, () => stanzas.join("\n\n"), env, "Text ohne Metatags kopieren");
 	icon(actions, env, "chevron-right", "hv-icon hv-icon-xs hv-sg-chevron");
 	const body = el(d, "div", "hv-lyr-body");
 	if (!stanzas.length) el(body, "div", { cls: "hv-empty", text: "Der lyrics-Block ist leer." });
 	const cols = el(body, "div", "hv-lyr-cols");
-	for (const st of stanzas) el(cols, "p", { cls: "hv-lyr-stanza", text: st });
+	lyricsAnalysis(stanzas).forEach((lines) => {
+		const p = el(cols, "p", "hv-lyr-stanza");
+		for (const l of lines) {
+			const line = el(p, "span", "hv-lyr-line");
+			el(line, "span", {
+				cls: `hv-lyr-rhyme${l.rhymed ? ` is-rhymed hv-rhyme-${(l.rhyme.charCodeAt(0) - 65) % 6}` : ""}`,
+				text: l.rhyme,
+				attr: { "aria-hidden": "true" },
+			});
+			el(line, "span", { cls: "hv-lyr-text", text: l.text });
+			el(line, "span", { cls: "hv-lyr-syl", text: String(l.syllables), attr: { "aria-hidden": "true" } });
+		}
+	});
 	return root;
 }
 
