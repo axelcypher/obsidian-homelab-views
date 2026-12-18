@@ -574,7 +574,7 @@ and groups).
 
 ## Songs and personas
 
-For the song texts of the project Raptured Drum (Suno). Three cards, one lyrics text:
+For the song texts of the project Raptured Drum (Suno). Four cards, one lyrics text:
 
 - **`persona`** (frontmatter of the persona note): profile with picture (`bild: "[[….png]]"`), name,
   original spelling, concept, short line, nickname, fans, age, voice (`stimme.clean`, `stimme.scream`, more
@@ -582,6 +582,14 @@ For the song texts of the project Raptured Drum (Suno). Three cards, one lyrics 
   album (wiki link), base Suno style (folded, with copy button), status and free lines (`weitere`). Like
   backups and tasks it goes into the side column right of the text when the margin is wide enough
   (setting "seitlich"); otherwise across the top, image left; on phones as a folded row with a thumbnail.
+- **`albumkarte`** (frontmatter of the album note, e.g. `_Album LIGHTSICK.md`): album profile laid out like
+  the persona, placed the same way. Keys: `titel` (required), `interpret` (wiki link to the persona note:
+  name and picture as a chip), `cover` (square), `kurz`, `konzept`, `status`, `farben`, `links` (label: URL,
+  e.g. playlists), `zitat`, `weitere`. Below, open, the track list: the notes in the same folder whose
+  `album` names the album (title or link to the album note), without replaced versions (`(vN)`,
+  `status: ersetzt`) and `_` notes, ordered by `track`, then by the order the album note links them, then
+  by name; each with version and status (other than `entwurf`). The key is not `album`, because song notes
+  use `album` for the album title as text.
 - **`suno`** (code block, YAML): `style` (required), `exclude`, `model`, `vocal` (female/male),
   `weirdness`, `style-influence`, `audio-influence` (0–100), `title`, `persona` (wiki link: name and
   thumbnail in the header) and `lyrics` (wiki link to another note whose `lyrics` block counts). Copy

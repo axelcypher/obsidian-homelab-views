@@ -15,14 +15,14 @@
  * of their height is reported to the renderer; otherwise its cached header height
  * goes stale and scrolling snaps back at the point where the header is detached.
  */
-import { App, MarkdownView, Platform, TFile } from "obsidian";
+import { App, MarkdownView, Platform, TFile, getLinkpath } from "obsidian";
 import { hasHomelabData, isPrivatePath, noteRef } from "./model/index";
 import { el } from "./render/dom";
 import { hasMainSections, hasScheduleSections, renderNoteCard } from "./render/card";
-import { PERSONA_KEY, ParsedPersona, parsePersona } from "./model/song";
-import { PersonaMode, renderPersona } from "./render/song";
+import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, ParsedAlbum, ParsedPersona, TrackCandidate, albumTracks, parseAlbum, parsePersona } from "./model/song";
+import { PersonaMode, renderAlbum, renderPersona } from "./render/song";
 import type HomelabViewsPlugin from "./main";
-import { SongTexts, renderSunoSource, songTexts } from "./song-card";
+import { SongTexts, personaRef, renderSunoSource, songTexts } from "./song-card";
 
 const CARD = "hv-auto-card";
 const SIDE = "hv-auto-side";
@@ -217,13 +217,17 @@ export class CardInjector {
 		// The persona profile (project Raptured Drum) needs no index, only its own frontmatter.
 		const personaRaw = fm?.[PERSONA_KEY];
 		const persona: ParsedPersona | undefined = file && personaRaw !== undefined && !isPrivatePath(file.path) ? parsePersona(personaRaw) : undefined;
+		// The album profile (project Raptured Drum) with the songs next to the album note.
+		const albumRaw = fm?.[ALBUM_KEY];
+		const album: ParsedAlbum | undefined = file && albumRaw !== undefined && !isPrivatePath(file.path) ? parseAlbum(albumRaw) : undefined;
+		const tracks = file && album?.album ? this.albumTracks(file, album.album.titel) : [];
 		const homelab = hasHomelabData(fm);
 		const suno = file && !isPrivatePath(file.path) ? this.songs.get(file.path)?.suno : undefined;
 		const want =
 			!!file &&
 			settings.autoCard &&
 			!isPrivatePath(file.path) &&
-			(homelab || !!persona?.persona || suno !== undefined) &&
+			(homelab || !!persona?.persona || !!album?.album || suno !== undefined) &&
 			this.manual.get(file.path) !== true;
 
 		if (file && settings.autoCard && !isPrivatePath(file.path) && !this.manual.has(file.path)) {
@@ -247,7 +251,7 @@ export class CardInjector {
 
 		for (const name of ["preview", "editor"] as SlotName[]) {
 			const frame = want ? this.frame(view, name) : null;
-			const sideContent = (!!cardData && hasScheduleSections(cardData)) || !!persona?.persona || suno !== undefined;
+			const sideContent = (!!cardData && hasScheduleSections(cardData)) || !!persona?.persona || !!album?.album || suno !== undefined;
 			const textRight = frame && sideAllowed && sideContent ? this.textRight(frame) : null;
 			const side = textRight !== null;
 			const sig = file
@@ -263,15 +267,18 @@ export class CardInjector {
 						fm?.backup ?? null,
 						fm?.["network-flow"] ?? null,
 						personaRaw ?? null,
+						albumRaw ?? null,
+						tracks,
 						suno ?? null,
 						suno !== undefined ? this.songsVersion : 0,
 					])
 				: "";
 
 			// Card on top (or bottom): without backups and tasks while they sit in the side column.
-			const showCard = (!!cardData && (!side || hasMainSections(cardData))) || (!!persona?.persona && !side);
+			const showCard = (!!cardData && (!side || hasMainSections(cardData))) || ((!!persona?.persona || !!album?.album) && !side);
 			this.place(view, name, CARD, bottom ? "is-bottom" : "is-top", showCard ? () => this.slot(view, name, bottom) : null, sig, file?.path, (target) => {
 				if (persona?.persona && !side && file) this.persona(target, persona, file.path, Platform.isPhone ? "row" : "top");
+				if (album?.album && !side && file) this.album(target, album, tracks, file.path, Platform.isPhone ? "row" : "top");
 				if (index && cardData) renderNoteCard(target, cardData, index, this.plugin.env(cardData.note.path), side ? { backup: false, tasks: false } : { compact });
 			});
 
@@ -279,6 +286,7 @@ export class CardInjector {
 			const anchor = this.place(view, name, SIDE, "", side ? () => this.sideSlot(view, name) : null, sig, file?.path, (target) => {
 				const col = el(target, "div", "hv-side-col");
 				if (persona?.persona && file) this.persona(col, persona, file.path, "side");
+				if (album?.album && file) this.album(col, album, tracks, file.path, "side");
 				if (suno !== undefined && file) this.suno(col, suno, file.path);
 				if (!index || !cardData || !hasScheduleSections(cardData)) {
 					if (!col.firstChild) col.remove();
@@ -309,6 +317,30 @@ export class CardInjector {
 		const env = this.plugin.env(path);
 		const img = parsed.persona.bild ? env.image?.(parsed.persona.bild) : undefined;
 		renderPersona(target, parsed.persona, parsed.issues, env, mode, img);
+	}
+
+	/** The album profile: cover from the note's folder, performer with the persona's picture. */
+	private album(target: HTMLElement, parsed: ParsedAlbum, tracks: AlbumTrack[], path: string, mode: PersonaMode): void {
+		const a = parsed.album;
+		if (!a) return;
+		const env = this.plugin.env(path);
+		const cover = a.cover ? env.image?.(a.cover) : undefined;
+		const interpret = a.interpret?.link ? personaRef(this.plugin, a.interpret.link, path) : undefined;
+		renderAlbum(target, a, parsed.issues, env, mode, tracks, cover, interpret);
+	}
+
+	/** Songs in the album note's folder whose `album` names it, in track order. */
+	private albumTracks(file: TFile, titel: string): AlbumTrack[] {
+		const { metadataCache } = this.plugin.app;
+		const candidates: TrackCandidate[] = [];
+		for (const child of file.parent?.children ?? []) {
+			if (!(child instanceof TFile) || child.extension !== "md" || child.path === file.path || isPrivatePath(child.path)) continue;
+			const fm = metadataCache.getFileCache(child)?.frontmatter;
+			if (!fm) continue;
+			candidates.push({ path: child.path, name: child.basename, album: fm.album, track: fm.track, version: fm.version, status: fm.status });
+		}
+		const links = (metadataCache.getFileCache(file)?.links ?? []).map((l) => (getLinkpath(l.link).split("/").pop() ?? "").trim());
+		return albumTracks(titel, file.basename, candidates, links);
 	}
 
 	/** The suno card of the note; a linked lyrics note is read once and then redrawn. */

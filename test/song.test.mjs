@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { core, y } from "./helpers.mjs";
 
-const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock } = core;
+const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock, parseAlbum, albumTracks } = core;
 
 describe("persona", () => {
 	test("reads the profile with image, voice, colours and album link", () => {
@@ -137,5 +137,68 @@ describe("sameBlock", () => {
 		assert.equal(sameBlock(first, "style: a\n"), true);
 		assert.equal(sameBlock(first, "style: a\r\n"), true);
 		assert.equal(sameBlock(first, second), false);
+	});
+});
+
+describe("album", () => {
+	test("reads the profile and flags unknown keys", () => {
+		const { album, issues } = parseAlbum(
+			y(`
+titel: LIGHTSICK
+interpret: "[[Akari Kills]]"
+cover: "![[cover.png]]"
+kurz: Konzeptalbum über eine Motte und das Licht
+status: entwurf
+farben: ["Lila #9a86b8"]
+links:
+  Hörfassung A: https://suno.com/playlist/abc
+jahr: 2026
+`),
+		);
+		assert.equal(album.titel, "LIGHTSICK");
+		assert.deepEqual(album.interpret, { text: "Akari Kills", link: "Akari Kills" });
+		assert.equal(album.cover, "cover.png");
+		assert.deepEqual(album.links, [["Hörfassung A", "https://suno.com/playlist/abc"]]);
+		assert.equal(album.farben[0].hex, "#9a86b8");
+		assert.equal(issues.length, 1);
+		assert.match(issues[0].field, /jahr/);
+	});
+
+	test("requires a title", () => {
+		const { issues } = parseAlbum({ kurz: "x" });
+		assert.ok(issues.some((i) => i.severity === "error"));
+	});
+
+	test("lists the songs by track, then by link order, without old versions", () => {
+		const c = (name, fm) => ({ path: `A/${name}.md`, name, ...fm });
+		const tracks = albumTracks(
+			"LIGHTSICK",
+			"_Album LIGHTSICK",
+			[
+				c("Porchlight", { album: "LIGHTSICK", version: 2 }),
+				c("Dead Air", { album: "LIGHTSICK", version: 3 }),
+				c("Dead Air (v2)", { album: "LIGHTSICK", status: "ersetzt" }),
+				c("Old", { album: "LIGHTSICK", status: "ersetzt" }),
+				c("_Analyse LIGHTSICK", { album: "LIGHTSICK" }),
+				c("Other", { album: "Else" }),
+				c("Static I", { album: "[[_Album LIGHTSICK|LIGHTSICK]]", track: "1" }),
+			],
+			["Static I", "Dead Air", "Porchlight"],
+		);
+		assert.deepEqual(
+			tracks.map((t) => [t.nr, t.title, t.version]),
+			[
+				[1, "Static I", undefined],
+				[2, "Dead Air", "v3"],
+				[3, "Porchlight", "v2"],
+			],
+		);
+	});
+
+	test("strips the track number from file names", () => {
+		const [t] = albumTracks("X", "_Album X", [{ path: "01 Do That Again.md", name: "01 Do That Again", album: "x", track: 1 }], []);
+		assert.equal(t.title, "Do That Again");
+		const [m] = albumTracks("X", "_Album X", [{ path: "0 Back.md", name: "0 Back", album: "X", track: 9 }], []);
+		assert.equal(m.title, "0 Back");
 	});
 });

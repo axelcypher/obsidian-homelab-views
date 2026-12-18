@@ -166,6 +166,145 @@ export function parsePersona(raw: unknown): ParsedPersona {
 	return { persona, issues };
 }
 
+/* ----------------------------------------------------------------- album */
+
+export const ALBUM_KEY = "albumkarte";
+
+export interface Album {
+	titel: string;
+	/** Persona note (link target) or plain text */
+	interpret?: { text: string; link?: string };
+	/** Link target of the cover image (without [[ ]]) */
+	cover?: string;
+	kurz?: string;
+	konzept?: string;
+	status?: string;
+	farben: PersonaColor[];
+	zitat?: string;
+	/** Label → URL or text (playlists, repositories …) */
+	links: PersonaLine[];
+	weitere: PersonaLine[];
+}
+
+export interface ParsedAlbum {
+	album?: Album;
+	issues: Issue[];
+}
+
+const ALBUM_FIELDS = ["titel", "interpret", "cover", "kurz", "konzept", "status", "farben", "zitat", "links", "weitere"];
+
+function colors(c: Checker, f: unknown): PersonaColor[] {
+	const out: PersonaColor[] = [];
+	if (Array.isArray(f)) {
+		f.forEach((item, i) => {
+			if (typeof item === "string" && item.trim()) out.push(parseColor(item));
+			else c.error(`farben[${i}]`, `muss „Name #hex“ sein, ist ${show(item)}`);
+		});
+	} else if (typeof f === "string") {
+		for (const part of f.split(",")) if (part.trim()) out.push(parseColor(part));
+	} else if (f !== undefined && f !== null) c.wrongType("farben", "eine Liste „Name #hex“", f);
+	return out;
+}
+
+export function parseAlbum(raw: unknown): ParsedAlbum {
+	const issues: Issue[] = [];
+	const c = new Checker(issues, ALBUM_KEY);
+	if (!isObject(raw)) {
+		c.wrongType("", "ein Objekt mit titel, interpret, cover …", raw);
+		return { issues };
+	}
+	c.unknownKeys(raw, ALBUM_FIELDS);
+	const titel = text(c, raw, "titel", true);
+	const cover = text(c, raw, "cover");
+	const interpret = text(c, raw, "interpret");
+	const album: Album = {
+		titel: titel ?? "Album",
+		interpret: interpret ? wikiValue(interpret) : undefined,
+		cover: cover ? wikiValue(cover).link ?? cover : undefined,
+		kurz: text(c, raw, "kurz"),
+		konzept: text(c, raw, "konzept"),
+		status: text(c, raw, "status"),
+		farben: colors(c, raw.farben),
+		zitat: text(c, raw, "zitat"),
+		links: lineMap(c, "links", raw.links),
+		weitere: lineMap(c, "weitere", raw.weitere),
+	};
+	return { album, issues };
+}
+
+/** A note next to the album note, with the frontmatter the track list needs. */
+export interface TrackCandidate {
+	path: string;
+	/** File name without .md */
+	name: string;
+	album?: unknown;
+	track?: unknown;
+	version?: unknown;
+	status?: unknown;
+}
+
+export interface AlbumTrack {
+	path: string;
+	title: string;
+	/** `track` from the frontmatter, else the position in the list */
+	nr: number;
+	version?: string;
+	status?: string;
+}
+
+const norm = (s: string) => s.trim().toLowerCase();
+
+function plain(v: unknown): string | undefined {
+	if (typeof v === "number") return String(v);
+	return typeof v === "string" && v.trim() ? v.trim() : undefined;
+}
+
+/**
+ * The songs of an album: notes whose `album` names the album (title, or a link to the
+ * album note), without replaced versions (`(vN)`, `status: ersetzt`) and `_` notes.
+ * Order: `track`, then the order in which the album note links the songs, then name.
+ */
+export function albumTracks(titel: string, albumNote: string, candidates: TrackCandidate[], linkOrder: string[]): AlbumTrack[] {
+	const names = new Set([norm(titel), norm(albumNote)]);
+	const order = new Map<string, number>();
+	linkOrder.forEach((l, i) => {
+		const k = norm(l);
+		if (!order.has(k)) order.set(k, i);
+	});
+	const picked = candidates.filter((c) => {
+		if (c.name.startsWith("_") || /\(v\d+\)$/i.test(c.name)) return false;
+		if (norm(plain(c.status) ?? "") === "ersetzt") return false;
+		const a = plain(c.album);
+		if (!a) return false;
+		const v = wikiValue(a);
+		return names.has(norm(v.text)) || (!!v.link && names.has(norm(v.link.split("/").pop() ?? "")));
+	});
+	const num = (v: unknown): number | undefined => {
+		const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+\s*$/.test(v) ? Number(v) : NaN;
+		return Number.isFinite(n) ? n : undefined;
+	};
+	const key = (c: TrackCandidate): [number, number] => {
+		const t = num(c.track);
+		if (t !== undefined) return [0, t];
+		const o = order.get(norm(c.name));
+		return o !== undefined ? [1, o] : [2, 0];
+	};
+	picked.sort((a, b) => {
+		const [ka, kb] = [key(a), key(b)];
+		return ka[0] - kb[0] || ka[1] - kb[1] || a.name.localeCompare(b.name, "de");
+	});
+	return picked.map((c, i) => {
+		const v = plain(c.version);
+		return {
+			path: c.path,
+			title: c.name.replace(/^\d{2,3}\s+/, ""),
+			nr: num(c.track) ?? i + 1,
+			version: v ? (/^\d+$/.test(v) ? `v${v}` : v) : undefined,
+			status: plain(c.status),
+		};
+	});
+}
+
 /* ------------------------------------------------------------------ suno */
 
 export interface SunoBlock {

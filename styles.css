@@ -2195,6 +2195,19 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-pe-root + .hv-note, .hv-auto-card > .hv-pe-root + .hv-root { margin-top: var(--size-4-4); }
 .hv-side-col > .hv-pe-root + .hv-root { margin-top: var(--size-4-4); }
 
+/* Album profile (frontmatter albumkarte): square cover and the track list. */
+.hv-al .hv-al-cover { aspect-ratio: 1 / 1; object-fit: cover; }
+@container (min-width: 560px) {
+	.hv-al.is-top { grid-template-columns: 220px minmax(0, 1fr); }
+	.hv-al.is-top > .hv-al-cover { height: auto; aspect-ratio: 1 / 1; align-self: start; min-height: 0; border-bottom: 1px solid var(--hv-border); }
+}
+.hv-al-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--font-ui-small); }
+.hv-al-track { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.hv-al-nr { flex: none; width: 1.6em; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.hv-al-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-al-meta { flex: none; font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.hv-al-empty { font-size: var(--font-ui-small); color: var(--text-faint); }
+
 /* Suno and lyrics cards */
 .hv-sg-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 12px 14px; }
 .hv-lyr > .hv-sg-head { list-style: none; cursor: pointer; }
