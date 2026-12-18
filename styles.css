@@ -2350,12 +2350,13 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-lyr.show-reim .hv-lyr-rhyme { display: inline-block; width: 1.9em; text-align: center; border-radius: 4px; }
 .hv-lyr.show-silben .hv-lyr-syl { display: inline-block; min-width: 1.6em; text-align: right; }
 .hv-lyr-rhyme.is-rhymed { font-weight: 700; }
-.hv-lyr .hv-rhyme-0 { color: var(--color-pink); background: rgba(var(--color-pink-rgb), 0.14); }
-.hv-lyr .hv-rhyme-1 { color: var(--color-cyan); background: rgba(var(--color-cyan-rgb), 0.14); }
-.hv-lyr .hv-rhyme-2 { color: var(--color-orange); background: rgba(var(--color-orange-rgb), 0.14); }
-.hv-lyr .hv-rhyme-3 { color: var(--color-green); background: rgba(var(--color-green-rgb), 0.14); }
-.hv-lyr .hv-rhyme-4 { color: var(--color-purple); background: rgba(var(--color-purple-rgb), 0.14); }
-.hv-lyr .hv-rhyme-5 { color: var(--color-yellow); background: rgba(var(--color-yellow-rgb), 0.18); }
+/* Pink belongs to Betonung only (Tobias 18.12.), the rhyme letters use the other colours. */
+.hv-lyr .hv-rhyme-0 { color: var(--color-cyan); background: rgba(var(--color-cyan-rgb), 0.14); }
+.hv-lyr .hv-rhyme-1 { color: var(--color-orange); background: rgba(var(--color-orange-rgb), 0.14); }
+.hv-lyr .hv-rhyme-2 { color: var(--color-green); background: rgba(var(--color-green-rgb), 0.14); }
+.hv-lyr .hv-rhyme-3 { color: var(--color-purple); background: rgba(var(--color-purple-rgb), 0.14); }
+.hv-lyr .hv-rhyme-4 { color: var(--color-yellow); background: rgba(var(--color-yellow-rgb), 0.18); }
+.hv-lyr .hv-rhyme-5 { color: var(--color-blue); background: rgba(var(--color-blue-rgb), 0.14); }
 /* Sections (Gliederung) and metatags, only while switched on. */
 .hv-lyr-section, .hv-lyr-tag, .hv-lyr-end { display: none; }
 .hv-lyr.show-gliederung .hv-lyr-section { display: inline-block; margin: 0 0 4px; padding: 1px 8px; border-radius: 4px; font-size: var(--font-ui-smaller); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hv-ink); background: var(--hv-tint); user-select: none; }
@@ -2462,6 +2463,9 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-lyr-meter { display: none; flex: none; user-select: none; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); letter-spacing: 0.05em; color: var(--text-faint); white-space: nowrap; }
 .hv-lyr.show-betonung .hv-lyr-meter { display: inline-block; margin-left: auto; padding: 0 4px; border-radius: 4px; }
 .hv-lyr.show-betonung .hv-lyr-meter:not(.is-same) { background: transparent; }
+/* Same pattern in a stanza: Betonung colour; with several groups a small number tells them apart. */
+.hv-lyr.show-betonung .hv-lyr-meter.is-same { color: var(--hv-ink); background: var(--hv-tint); }
+.hv-lyr.show-betonung .hv-lyr-meter[data-group]::before { content: attr(data-group); margin-right: 4px; font-size: 0.85em; font-weight: 700; }
 .hv-lyr.show-betonung .hv-lyr-meter.is-manual { text-decoration: underline dotted; text-underline-offset: 2px; }
 .hv-lyr.show-betonung .hv-lyr-meter.is-stale { color: var(--text-error); }
 .hv-lyr.show-betonung .hv-lyr-stress { font-weight: 700; color: var(--hv-ink); }
@@ -2475,7 +2479,7 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-lyr-klang-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .hv-lyr-klang-chip { padding: 2px 8px; border-radius: 10px; font-size: var(--font-ui-smaller); }
 .hv-lyr-klang-words { color: var(--text-normal); }
-.hv-lyr.show-klang .hv-lyr-snd { border-bottom: 2px solid currentColor; border-radius: 2px; }
+.hv-lyr.show-klang .hv-lyr-snd { border-bottom: 2px solid rgb(var(--hv-k)); border-radius: 2px; }
 /* Several sound groups on one word or part of it: one more underline per group below the first (1.29.0). */
 .hv-lyr.show-klang .hv-lyr-snd.is-multi { box-shadow: var(--hv-k-more); border-radius: 2px 2px 0 0; }
 .hv-lyr-klang-part { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
@@ -2485,15 +2489,23 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-lyr.is-editable.show-betonung .hv-lyr-meter { cursor: pointer; }
 .hv-lyr.is-editable.show-betonung .hv-lyr-meter:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .hv-lyr.show-klang.is-editable .hv-lyr-snd { cursor: pointer; }
-.hv-lyr.show-klang .hv-lyr-snd.is-hot { outline: 2px solid currentColor; outline-offset: 1px; }
-.hv-lyr .hv-klang-0 { --hv-k: var(--color-pink-rgb); }
-.hv-lyr .hv-klang-1 { --hv-k: var(--color-cyan-rgb); }
-.hv-lyr .hv-klang-2 { --hv-k: var(--color-orange-rgb); }
-.hv-lyr .hv-klang-3 { --hv-k: var(--color-green-rgb); }
-.hv-lyr .hv-klang-4 { --hv-k: var(--color-purple-rgb); }
-.hv-lyr .hv-klang-5 { --hv-k: var(--color-yellow-rgb); }
+.hv-lyr.show-klang .hv-lyr-snd.is-hot { outline: 2px solid rgb(var(--hv-k)); outline-offset: 1px; }
+/* Sound groups: never pink (that is Betonung); from the 8th group on dashed, then dotted underlines. */
+.hv-lyr .hv-klang-0 { --hv-k: var(--color-cyan-rgb); }
+.hv-lyr .hv-klang-1 { --hv-k: var(--color-orange-rgb); }
+.hv-lyr .hv-klang-2 { --hv-k: var(--color-green-rgb); }
+.hv-lyr .hv-klang-3 { --hv-k: var(--color-purple-rgb); }
+.hv-lyr .hv-klang-4 { --hv-k: var(--color-yellow-rgb); }
+.hv-lyr .hv-klang-5 { --hv-k: var(--color-blue-rgb); }
+.hv-lyr .hv-klang-6 { --hv-k: var(--color-red-rgb); }
+.hv-lyr.show-klang .hv-lyr-snd.is-round-1 { border-bottom-style: dashed; }
+.hv-lyr.show-klang .hv-lyr-snd.is-round-2 { border-bottom-style: dotted; }
+.hv-lyr .hv-lyr-klang-chip.is-round-1 { outline: 1px dashed rgb(var(--hv-k)); }
+.hv-lyr .hv-lyr-klang-chip.is-round-2 { outline: 1px dotted rgb(var(--hv-k)); }
 .hv-lyr .hv-lyr-klang-chip, .hv-lyr.show-klang .hv-lyr-snd { color: rgb(var(--hv-k)); background: rgba(var(--hv-k), 0.14); }
 .hv-lyr:not(.show-klang) .hv-lyr-snd { color: inherit; background: none; }
+/* Stressed letters keep the Betonung colour inside a sound group, with „Klang“ on or off; the group shows as underline and tint (1.29.1). */
+.hv-lyr.show-betonung .hv-lyr-snd.hv-lyr-stress { color: var(--hv-ink); }
 /* Stilmittel: list by stanza, the lines light up on hover. */
 .hv-lyr-devices-head { margin-top: 12px; }
 .hv-lyr-devices-stanza { margin: 6px 0 4px; font-size: var(--font-ui-smaller); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }

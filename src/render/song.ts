@@ -913,8 +913,14 @@ function annotationList(parent: HTMLElement, notes: LyricsNotes, view: Annotated
 	if (issues.length) issuesView(el(box, "div", "hv-lyr-notes-issues"), issues, "", env);
 }
 
-/** Obsidian colour of each sound group slot (hv-klang-0 … 5). */
-const KLANG_COLORS = ["pink", "cyan", "orange", "green", "purple", "yellow"];
+/** Obsidian colour of each sound group slot (hv-klang-0 … 6). Pink belongs to Betonung and never stands for a sound group (Tobias 18.12.). */
+const KLANG_COLORS = ["cyan", "orange", "green", "purple", "yellow", "blue", "red"];
+
+/** Class of the n-th sound group: its own colour; from the 8th group on the colours repeat with a dashed, then dotted underline. */
+function klangClass(n: number): string {
+	const round = Math.floor(n / KLANG_COLORS.length) % 3;
+	return `hv-klang-${n % KLANG_COLORS.length}${round ? ` is-round-${round}` : ""}`;
+}
 
 /** Legend of the sound groups (shown with „Klang“): colour, kind, sound, words (marked part in bold). */
 function soundLegend(parent: HTMLElement, notes: LyricsNotes, edit?: LyricsEdit, lines: SongLine[] = []) {
@@ -928,7 +934,7 @@ function soundLegend(parent: HTMLElement, notes: LyricsNotes, edit?: LyricsEdit,
 	}
 	const list = el(box, "div", "hv-lyr-klang-list");
 	notes.klang.forEach((g, i) => {
-		const chip = el(list, "span", `hv-lyr-klang-chip hv-klang-${i % 6}`);
+		const chip = el(list, "span", `hv-lyr-klang-chip ${klangClass(i)}`);
 		el(chip, "b", { text: g.art });
 		if (g.laut) txt(chip, ` ${g.laut}`);
 		const words = el(chip, "span", { cls: "hv-lyr-klang-words" });
@@ -1006,7 +1012,7 @@ export function renderLyrics(
 			d.ownerDocument.removeEventListener("pointerdown", close, true);
 		};
 		for (const [label, hint, run, color] of items) {
-			const row = el(pop, "button", { cls: `hv-lyr-pop-item hv-klang-${color}`, title: hint });
+			const row = el(pop, "button", { cls: `hv-lyr-pop-item ${klangClass(color)}`, title: hint });
 			el(row, "span", { cls: "hv-lyr-choose-dot" });
 			txt(row, label);
 			row.addEventListener("click", (e) => {
@@ -1227,7 +1233,7 @@ export function renderLyrics(
 	const ghost = (p: HTMLElement, t: string) => el(p, "span", { cls: "hv-lyr-line hv-lyr-ghost", text: t, title: "Steht im Prompt, wird aber nicht gesungen" });
 	const DIFF_LABEL: Record<string, string> = { wiederholung: "Wiederholung", neu: "nicht im Prompt" };
 	const byId = new Map(notes.anmerkungen.map((a) => [a.id, a]));
-	const groupOf = new Map(notes.klang.map((g, i) => [g.id, { g, color: i % 6 }]));
+	const groupOf = new Map(notes.klang.map((g, i) => [g.id, { g, color: i }]));
 	const tagLine = (p: HTMLElement, tag: string) => el(p, "span", { cls: "hv-lyr-tag", text: tag });
 	lv.stanzas.forEach((st, i) => {
 		const src = lv.structure.stanzas[i];
@@ -1282,7 +1288,7 @@ export function renderLyrics(
 				const sndGroups = [...new Set(snd.map((m) => m.split("#")[0]))];
 				if (snd.length) {
 					const g = groupOf.get(sndGroups[0]);
-					cls.push("hv-lyr-snd", `hv-klang-${g?.color ?? 0}`);
+					cls.push("hv-lyr-snd", ...klangClass(g?.color ?? 0).split(" "));
 					if (sndGroups.length > 1) cls.push("is-multi");
 				}
 				if (syl?.endsWith("!")) cls.push("hv-lyr-stress");
@@ -1303,7 +1309,7 @@ export function renderLyrics(
 							"--hv-k-more",
 							sndGroups
 								.slice(1, 4)
-								.map((id, n) => `0 ${2 * (n + 1)}px 0 rgb(var(--color-${KLANG_COLORS[groupOf.get(id)?.color ?? 0]}-rgb))`)
+								.map((id, n) => `0 ${2 * (n + 1)}px 0 rgb(var(--color-${KLANG_COLORS[(groupOf.get(id)?.color ?? 0) % KLANG_COLORS.length]}-rgb))`)
 								.join(", "),
 						);
 					if (!span.title)
@@ -1365,10 +1371,10 @@ export function renderLyrics(
 			const count = new Set(l.marks.map((m) => m.id)).size;
 			if (count) el(line, "span", { cls: "hv-lyr-ann", text: String(count), attr: { "aria-hidden": "true" } });
 			const meter = el(line, "span", {
-				cls: `hv-lyr-meter${l.meterGroup !== undefined ? ` is-same hv-rhyme-${l.meterGroup}` : ""}${l.manualStress || l.manualSplit ? " is-manual" : ""}${l.staleStress ? " is-stale" : ""}`,
+				cls: `hv-lyr-meter${l.meterGroup !== undefined ? " is-same" : ""}${l.manualStress || l.manualSplit ? " is-manual" : ""}${l.staleStress ? " is-stale" : ""}`,
 				text: l.meter.replace(/x/g, "·").replace(/\//g, "—"),
 				title: `${l.meter}${l.manualStress ? " (von Hand)" : " (Vorschlag)"}${l.manualSplit ? ", Silben von Hand getrennt" : ""}${l.staleStress ? "; das gesetzte Muster passt nicht mehr zu den Silben" : ""}`,
-				attr: { "aria-hidden": "true" },
+				attr: { "aria-hidden": "true", ...(l.meterGroup !== undefined && (l.meterGroups ?? 0) > 1 ? { "data-group": String(l.meterGroup + 1) } : {}) },
 			});
 			if (edit) clickable(meter, "Silben trennen oder zusammenfassen, Betonung setzen", () => edit.syllables(l.index, syllableText(l.text, l.stress), l.meter, l.manualStress));
 			el(line, "span", { cls: "hv-lyr-syl", text: String(l.syllables), attr: { "aria-hidden": "true" } });
