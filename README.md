@@ -626,7 +626,7 @@ For the song texts of the project Raptured Drum (Suno). Seven cards, one lyrics 
   tag before the stanza, the part before ` - `, `:` or `,`), **Metatags** shows the tags where they
   stand (own-line tags above the stanza, inline tags in the line, closing tags like `[End]` at the end),
   **Reim** the rhyme scheme (a letter per line, A, B, C … per stanza, lines with the same ending share a
-  coloured letter) and the syllable count per line (right). Both are estimates from the spelling
+  coloured letter) and **Silben** the syllable count per line (right). Rhyme and syllables are estimates from the spelling
   (English rules: vowel groups, silent e, -es/-ed, common exceptions); backing vocals in round brackets
   do not count unless the whole line is one. The choices are remembered for all lyrics cards.
 
