@@ -713,22 +713,11 @@ export function lyricsPieces(s: string): LyricsPiece[] {
 }
 
 /**
- * The lyrics without Suno metatags, as stanzas: every `[…]` goes (own line or inside a
- * line), round brackets and capitals stay, the blank lines around removed tags become
- * one stanza gap.
+ * The lyrics without Suno metatags, as stanzas (the same stanzas as the lyrics card):
+ * every `[…]` goes (own line or inside a line), round brackets and capitals stay.
  */
 export function lyricsStanzas(text: string): string[] {
-	const stanzas: string[] = [];
-	let cur: string[] = [];
-	for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
-		const line = raw.replace(/\[[^\]\n]*\]/g, "").replace(/\s+$/, "").replace(/^\s+/, "");
-		if (line === "") {
-			if (cur.length) stanzas.push(cur.join("\n"));
-			cur = [];
-		} else cur.push(line.replace(/\s{2,}/g, " "));
-	}
-	if (cur.length) stanzas.push(cur.join("\n"));
-	return stanzas;
+	return lyricsStructure(text).stanzas.map((st) => st.lines.map((l) => l.text).join("\n"));
 }
 
 /* --------------------------------------------- lyrics: syllables and rhyme */
@@ -747,7 +736,7 @@ function letters(word: string): string {
 const SYLLABLE_EXCEPTIONS: Record<string, number> = {
 	one: 1, once: 1, done: 1, gone: 1, none: 1, some: 1, come: 1, became: 2, become: 2, every: 2, evening: 2,
 	being: 2, seeing: 2, people: 2, business: 2, different: 3, area: 3, idea: 3, real: 1, really: 2, poem: 2,
-	quiet: 2, science: 2, lion: 2, create: 2, created: 3, creating: 3, naive: 2, cruel: 2, fuel: 2, maybe: 2,
+	quiet: 2, science: 2, lion: 2, are: 1, were: 1, here: 1, there: 1, where: 1, create: 2, created: 3, creating: 3, naive: 2, cruel: 2, fuel: 2, maybe: 2,
 };
 const COMPOUND_TAILS = ["one", "thing", "where", "body", "time", "times", "day", "how", "way", "more", "less", "self", "light", "night", "home"];
 
@@ -784,6 +773,7 @@ export function lineSyllables(line: string): number {
 
 /** Spelling endings that sound alike, applied to the last word before comparing. */
 const SOUND_RULES: [RegExp, string][] = [
+	[/(oor|oar|ore)$/, "oor"],
 	[/^(do|to|too|two|who|you|through)$/, "uu"],
 	[/igh(t?)$/, "ai$1"],
 	[/^([^aeiou]*)(y|ie)$/, "$1ai"],
@@ -819,26 +809,175 @@ export function rhymeKey(line: string): string {
 export interface LyricsLine {
 	text: string;
 	syllables: number;
-	/** A, B, C … within the stanza; same letter = same ending */
+	/** A, B, C … within the stanza; same letter = same ending; A′ = impure rhyme (only the vowel sounds alike) */
 	rhyme: string;
 	/** True when another line of the stanza shares the letter */
 	rhymed: boolean;
+}
+
+/** The vowel sound a rhyme key starts with. */
+function nucleus(key: string): string {
+	return new RegExp(`^[${VOWELS}]+`).exec(key)?.[0] ?? "";
+}
+
+/** Rhyme letter without the impure mark: „A′“ → „A“. */
+export function rhymeBase(letter: string): string {
+	return letter.replace(/[′'’]$/, "");
+}
+
+/**
+ * Letters for line endings: the same ending (as far as spelling tells) is a pure rhyme and
+ * shares the letter; an ending with the same vowel sound but other consonants gets the
+ * letter of the earlier line with ′ (impure rhyme); every other ending its own letter.
+ */
+export function rhymeScheme(lines: string[]): { rhyme: string; rhymed: boolean }[] {
+	const keys = lines.map(rhymeKey);
+	// Impure rhymes only between stressed endings (channel and sells share no stressed vowel).
+	const strongEnd = lines.map((l) => {
+		const words = mainPart(l).match(/[A-Za-zÀ-ÖØ-öø-ÿ]+(?:['’][A-Za-z]+)*/g) ?? [];
+		const w = words[words.length - 1];
+		if (!w) return false;
+		const n = syllableParts(w).length;
+		return n === 1 || stressOf(w, n) === n - 1;
+	});
+	const letterOf = new Map<string, string>();
+	let next = 0;
+	const out = keys.map((k, i) => {
+		const known = letterOf.get(k);
+		if (known !== undefined && k) return known;
+		const v = nucleus(k);
+		const j = v && strongEnd[i] ? keys.findIndex((x, n) => n < i && x !== k && strongEnd[n] && nucleus(x) === v) : -1;
+		const letter = j >= 0 ? `${rhymeBase(letterOf.get(keys[j])!)}′` : String.fromCharCode(65 + (next++ % 26));
+		letterOf.set(k, letter);
+		return letter;
+	});
+	const count = new Map<string, number>();
+	for (const l of out) count.set(rhymeBase(l), (count.get(rhymeBase(l)) ?? 0) + 1);
+	return out.map((rhyme) => ({ rhyme, rhymed: (count.get(rhymeBase(rhyme)) ?? 0) > 1 }));
 }
 
 /** Each stanza's lines with estimated syllables and rhyme letters. */
 export function lyricsAnalysis(stanzas: string[]): LyricsLine[][] {
 	return stanzas.map((st) => {
 		const lines = st.split("\n");
-		const keys = lines.map(rhymeKey);
-		const letter = new Map<string, string>();
-		const count = new Map<string, number>();
-		for (const k of keys) count.set(k, (count.get(k) ?? 0) + 1);
-		return lines.map((text, i) => {
-			const k = keys[i];
-			if (!letter.has(k)) letter.set(k, String.fromCharCode(65 + (letter.size % 26)));
-			return { text, syllables: lineSyllables(text), rhyme: letter.get(k)!, rhymed: !!k && (count.get(k) ?? 0) > 1 };
-		});
+		const scheme = rhymeScheme(lines);
+		return lines.map((text, i) => ({ text, syllables: lineSyllables(text), ...scheme[i] }));
 	});
+}
+
+/* ------------------------------------------------ lyrics: syllables and stress */
+
+/** The word cut into its syllables (as many as syllables() counts), spelling kept. */
+export function syllableParts(word: string): string[] {
+	const n = syllables(word);
+	const low = word.toLowerCase();
+	const isV = (i: number) => /[aeiouyäöü]/.test(low[i]) && !(low[i] === "y" && (i === 0 || !/[a-zäöü]/.test(low[i - 1])) && /[aeiou]/.test(low[i + 1] ?? ""));
+	// vowel groups as [start, end)
+	const groups: [number, number][] = [];
+	for (let i = 0; i < low.length; i++) {
+		if (!isV(i)) continue;
+		let j = i;
+		while (j + 1 < low.length && isV(j + 1)) j++;
+		groups.push([i, j + 1]);
+		i = j;
+	}
+	if (groups.length <= 1 || n <= 1) return [word];
+	// Too many groups (silent e, -es, -ed): join from the end; too few: split a two-vowel group.
+	while (groups.length > n) {
+		const last = groups.pop()!;
+		groups[groups.length - 1][1] = last[1];
+	}
+	for (let g = 0; groups.length < n && g < groups.length; g++) {
+		const [a, b] = groups[g];
+		if (b - a >= 2) groups.splice(g, 1, [a, a + 1], [a + 1, b]);
+	}
+	const cuts: number[] = [];
+	for (let g = 0; g + 1 < groups.length; g++) {
+		const from = groups[g][1];
+		const to = groups[g + 1][0];
+		const cons = low.slice(from, to);
+		let cut = to;
+		if (cons.length === 0) cut = from;
+		else if (cons.length === 1) cut = from;
+		else if (/^(th|ch|sh|ph|wh|gh|ck|ng)$/.test(cons.slice(0, 2)) && cons.length === 2) cut = cons.startsWith("ck") || cons.startsWith("ng") ? to : from;
+		else cut = from + 1;
+		if (/['’]/.test(low.slice(cut - 1, cut))) cut--;
+		cuts.push(cut);
+	}
+	const out: string[] = [];
+	let at = 0;
+	for (const c of cuts) {
+		out.push(word.slice(at, c));
+		at = c;
+	}
+	out.push(word.slice(at));
+	return out.filter(Boolean);
+}
+
+/** Short words that are usually sung unstressed. */
+const UNSTRESSED = new Set(
+	("a an the i my me mine we us our you your you're i'm i've i'll i'd he him his she her they them their it its it's " +
+		"to of in on at by for from with as into onto than then that this these those and or but so if nor " +
+		"is am are was were be been do does did can could will would shall should may might must has have had " +
+		"till 'til just there's what's who's oh").split(" "),
+);
+
+/** Words whose stress is not on the first syllable (0 = first). */
+const STRESS_AT: Record<string, number> = {
+	until: 1, about: 1, again: 1, alone: 1, away: 1, awake: 1, asleep: 1, alive: 1, apart: 1, ago: 1, above: 1, along: 1, among: 1,
+	around: 1, against: 1, upon: 1, unless: 1, instead: 1, despite: 1, toward: 1, towards: 1, today: 1, tonight: 1, tomorrow: 1,
+	forget: 1, forgot: 1, forgive: 1, believe: 1, before: 1, because: 1, become: 1, became: 1, below: 1, between: 1, beyond: 1,
+	behind: 1, beneath: 1, besides: 1, enough: 1, without: 1, within: 1, myself: 1, yourself: 1, himself: 1, herself: 1, itself: 1,
+	ourselves: 2, themselves: 1, hello: 1, return: 1, remember: 1, receive: 1, repeat: 1, replace: 1, reply: 1, report: 1,
+	request: 1, regret: 1, release: 1, remain: 1, remind: 1, reveal: 1, escape: 1, exist: 1, explain: 1, embrace: 1, erase: 1,
+	delete: 1, deny: 1, decide: 1, desire: 1, divide: 1, pretend: 1, prepare: 1, protect: 1, perhaps: 1, police: 1, machine: 1,
+	guitar: 1, hotel: 1, appear: 1, disappear: 2, connect: 1, control: 1, collapse: 1, complete: 1, confess: 1, okay: 1,
+	alright: 1, anymore: 3, anyone: 0, somebody: 0, nobody: 0, everybody: 0, inside: 1, outside: 1, undone: 1, unknown: 1,
+	unseen: 1, untrue: 1, delay: 1, defeat: 1, demand: 1, depend: 1, describe: 1, destroy: 1, devour: 1, discover: 1,
+	direct: 1, eleven: 1, emotion: 1, event: 1, exact: 1, exhale: 1, inhale: 1, ignore: 1, invite: 1, mistake: 1, obey: 1,
+};
+
+/** Stressed syllable of a word by the simple rules (function words unstressed). */
+function stressOf(word: string, parts: number): number | undefined {
+	const w = word.toLowerCase().replace(/’/g, "'").replace(/[^a-z']/g, "");
+	if (parts === 1) return UNSTRESSED.has(w) ? undefined : 0;
+	const at = STRESS_AT[w] ?? STRESS_AT[w.replace(/'s$|s$/, "")];
+	if (at !== undefined) return Math.min(at, parts - 1);
+	if (/(tion|sion|cian|tious|cious)s?$/.test(w)) return Math.max(0, parts - 2);
+	return 0;
+}
+
+/** One syllable of a sung line, as a range of the clean line text. */
+export interface LineSyllable {
+	start: number;
+	end: number;
+	stressed: boolean;
+}
+
+/**
+ * The syllables of a lyrics line (without metatags) with a first guess at the stress:
+ * function words unstressed, other words stressed on the first syllable unless known
+ * otherwise. Backing vocals in round brackets are left out unless the whole line is one.
+ */
+export function lineStress(line: string): LineSyllable[] {
+	const outside = line.replace(/\([^)]*\)/g, (m) => " ".repeat(m.length));
+	const src = outside.trim() ? outside : line;
+	const out: LineSyllable[] = [];
+	for (const m of src.matchAll(/[A-Za-zÀ-ÖØ-öø-ÿ]+(?:['’][A-Za-z]+)*/g)) {
+		const parts = syllableParts(m[0]);
+		const stress = stressOf(m[0], parts.length);
+		let at = m.index!;
+		parts.forEach((p, i) => {
+			out.push({ start: at, end: at + p.length, stressed: i === stress });
+			at += p.length;
+		});
+	}
+	return out;
+}
+
+/** Stress pattern as text: x unstressed, / stressed. */
+export function stressPattern(s: LineSyllable[]): string {
+	return s.map((x) => (x.stressed ? "/" : "x")).join("");
 }
 
 /** One sung line of a stanza: the text without metatags and the line as written. */
@@ -847,6 +986,8 @@ export interface LyricsTextLine {
 	raw: string;
 	/** Line number in the lyrics block (from 0) */
 	at: number;
+	/** Own-line metatags right before this line inside the stanza ([Whisper] …) */
+	lead?: string[];
 }
 
 /** A stanza with the metatags on their own lines before it and its section, if one is named. */
@@ -875,38 +1016,49 @@ export function sectionName(tag: string): string | undefined {
 }
 
 /**
- * The lyrics in stanzas as the lyrics card shows them (same breaks as lyricsStanzas:
- * blank lines and own-line metatags end a stanza), keeping the metatags: own-line tags
- * go to the next stanza (after the last one to `end`), inline tags stay in `raw`.
+ * The lyrics in stanzas as the lyrics card shows them, keeping the metatags. A stanza ends
+ * at a section tag (Verse, Hook, Bridge …), at blank lines without any metatag, and at own-line
+ * tags before a line in `starts` (sections set by hand). Other own-line tags ([Whisper], [Drums enter …]),
+ * with or without blank lines around them, stay inside the stanza as `lead` of the next
+ * line. Own-line tags before a stanza go to its `tags` (after the last one to `end`),
+ * inline tags stay in `raw`.
  */
-export function lyricsStructure(text: string): LyricsStructure {
+export function lyricsStructure(text: string, starts?: Set<string>): LyricsStructure {
 	const stanzas: LyricsStanza[] = [];
-	let pending: string[] = [];
 	let cur: LyricsStanza | null = null;
-	const close = () => {
-		if (cur?.lines.length) stanzas.push(cur);
-		cur = null;
-	};
+	let gapTags: string[] = [];
+	let gapBlank = false;
+	let gapSection = false;
 	text.replace(/\r\n?/g, "\n").split("\n").forEach((rawLine, at) => {
 		const raw = rawLine.trim();
 		const clean = raw.replace(/\[[^\]\n]*\]/g, "").trim();
 		if (clean === "") {
-			close();
 			const tags = raw.match(/\[[^\]\n]*\]/g);
-			if (tags) pending.push(...tags);
+			if (tags) {
+				gapTags.push(...tags);
+				if (tags.some((t) => sectionName(t))) gapSection = true;
+			} else gapBlank = true;
 			return;
 		}
-		if (!cur) {
-			cur = { tags: pending, lines: [] };
-			pending = [];
+		const text = clean.replace(/\s{2,}/g, " ");
+		const line: LyricsTextLine = { text, raw, at };
+		if (cur && !gapSection && !(gapBlank && !gapTags.length) && !(gapTags.length && starts?.has(text))) {
+			if (gapTags.length) line.lead = gapTags;
+		} else {
+			if (cur) stanzas.push(cur);
+			const next: LyricsStanza = { tags: gapTags, lines: [] };
 			const lead = /^\s*(\[[^\]\n]*\])/.exec(raw);
-			const named = [...cur.tags, ...(lead ? [lead[1]] : [])].map(sectionName).find(Boolean);
-			if (named) cur.section = named;
+			const named = [...gapTags, ...(lead ? [lead[1]] : [])].map(sectionName).find(Boolean);
+			if (named) next.section = named;
+			cur = next;
 		}
-		cur.lines.push({ text: clean.replace(/\s{2,}/g, " "), raw, at });
+		cur.lines.push(line);
+		gapTags = [];
+		gapBlank = false;
+		gapSection = false;
 	});
-	close();
-	return { stanzas, end: pending };
+	if (cur) stanzas.push(cur);
+	return { stanzas, end: gapTags };
 }
 
 /** The lyrics as Suno gets them: line breaks normalised, outer blank lines removed. */

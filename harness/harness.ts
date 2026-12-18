@@ -618,7 +618,78 @@ else if (view.startsWith("persona-")) {
 	header("Beispiel-Song", [["tags", "musik · lyrics · suno · beispiel"], ["status", "entwurf"]]);
 	const md = el(sizer, "div", "markdown-rendered");
 	el(md, "h2", { text: "Lyrics" });
-	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: true, reim: true, silben: true, anmerkungen: false });
+	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: true, reim: true, silben: true, anmerkungen: false, klang: false, betonung: false });
+} else if (view === "lyrics-klang" || view === "lyrics-tags") {
+	// Analysis layers (impure rhyme, sound groups, stilmittel, stress) and direction tags inside a stanza.
+	header("Nachtfahrt", [["tags", "musik · lyrics · beispiel"], ["status", "entwurf"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "h2", { text: "Lyrics" });
+	const text = `[Verse 1 - close, dry]
+
+I drive until the engine's tired
+I wait until the radio dies
+[Drums enter]
+Every window shows the same
+Every mirror tells me lies
+
+[Whisper]
+
+Stay.
+
+[Explosive scream]
+
+I TURN THE KEY AND LEAVE IT ON
+
+[Hook]
+
+Not a single car is passing
+Not a single light is on
+Somebody look
+Somebody see me
+Somebody tell me I'm not gone
+
+[End]`;
+	const { notes } = parseLyricsNotes(
+		yaml.load(`
+anmerkungen:
+  - id: a1
+    zeile: Not a single car is passing
+    bis: Not a single light is on
+    art: stilmittel
+    typ: Anapher
+    notiz: „Not a single“ zweimal am Zeilenanfang
+  - id: a2
+    zeile: Somebody look
+    bis: Somebody tell me I'm not gone
+    art: stilmittel
+    typ: Steigerung
+    notiz: look → see me → tell me
+    von: claude
+  - id: a3
+    zeile: Not a single car is passing
+    stelle: single car
+    art: stilmittel
+    typ: Alliteration
+klang:
+  - id: k1
+    art: Assonanz
+    laut: /aɪ/
+    stellen:
+      - { zeile: I drive until the engine's tired, stelle: drive }
+      - { zeile: I drive until the engine's tired, stelle: tired }
+      - { zeile: I wait until the radio dies, stelle: dies }
+      - { zeile: Every mirror tells me lies, stelle: lies }
+  - id: k2
+    art: Binnenreim
+    stellen:
+      - { zeile: I drive until the engine's tired, stelle: drive }
+      - { zeile: I wait until the radio dies, stelle: wait }
+`),
+	);
+	const log = (...a: unknown[]) => console.log("[edit]", ...a);
+	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log };
+	const tags = view === "lyrics-tags";
+	renderLyrics(el(md, "div", "block-language-lyrics"), text, "Nachtfahrt", env, "Rin Aokaze", { gliederung: true, metatags: false, reim: true, silben: false, anmerkungen: !tags, klang: !tags, betonung: !tags }, undefined, tags ? undefined : notes, edit);
 } else if (view === "lyrics-anmerkungen") {
 	// The lyrics card with annotations, a manual section and manual rhymes, editable.
 	const note = __SONGS__.find((s) => s.path === "Beispiel-Song.md")!;
@@ -662,8 +733,8 @@ reime:
 `),
 	);
 	const log = (...a: unknown[]) => console.log("[edit]", ...a);
-	const edit = { annotate: log, edit: log, accept: log, setStatus: log, section: log, rhyme: log };
-	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: false, reim: true, silben: false, anmerkungen: true }, undefined, notes, edit);
+	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log };
+	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: false, reim: true, silben: false, anmerkungen: true, klang: false, betonung: false }, undefined, notes, edit);
 	el(md, "h2", { text: "Anmerkungen" });
 	renderAnnotationsBlock(el(md, "div", "block-language-annotationen"), notes, [], true, env);
 } else if (view === "song" || view === "song-open" || view === "song-side") {

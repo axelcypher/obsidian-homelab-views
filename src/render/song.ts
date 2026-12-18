@@ -651,9 +651,19 @@ export interface LyricsView {
 	reim: boolean;
 	silben: boolean;
 	anmerkungen: boolean;
+	klang: boolean;
+	betonung: boolean;
 }
 
-export const LYRICS_VIEW_OFF: LyricsView = { gliederung: false, metatags: false, reim: false, silben: false, anmerkungen: false };
+export const LYRICS_VIEW_OFF: LyricsView = { gliederung: false, metatags: false, reim: false, silben: false, anmerkungen: false, klang: false, betonung: false };
+
+/** The analysis layers under „Analyse ▾“. */
+const ANALYSIS: [keyof LyricsView, string, string][] = [
+	["reim", "Reim", "Endreime: gleicher Buchstabe = reiner Reim, A′ = unreiner Reim (Schätzung nach der Schreibweise)"],
+	["silben", "Silben", "Silbenzahl je Zeile (Begleitstimmen in Klammern zählen nicht)"],
+	["klang", "Klang", "Wörter, die klanglich zusammengehören (Binnenreim, Assonanz, Alliteration …), farbig verbunden"],
+	["betonung", "Betonung", "Betonte Silben und das Betonungsmuster je Zeile (Vorschlag nach einfachen Regeln, per Klick korrigierbar)"],
+];
 
 /**
  * What the reader can change from the lyrics card; the host writes it to the note (the
@@ -661,12 +671,20 @@ export const LYRICS_VIEW_OFF: LyricsView = { gliederung: false, metatags: false,
  * of songLines; ranges are in the line text without metatags.
  */
 export interface LyricsEdit {
-	annotate(index: number, start: number, end: number, art: AnnotationKind): void;
+	/** A new annotation; for a stilmittel over several lines `toIndex` is the last line */
+	annotate(index: number, start: number, end: number, art: AnnotationKind, toIndex?: number): void;
 	edit(id: string): void;
 	accept(id: string): void;
 	setStatus(id: string, status: AnnotationState): void;
+	remove(id: string): void;
 	section(index: number, current: string | undefined, manual: boolean): void;
 	rhyme(index: number, current: string, manual: boolean): void;
+	/** Put a passage into a sound group */
+	connect(index: number, start: number, end: number): void;
+	/** Change a sound group; with `passage` that passage was clicked */
+	sound(group: string, passage?: number): void;
+	/** Flip the stress of one syllable of a line */
+	stress(index: number, syllable: number, meter: string): void;
 }
 
 /** Small toggle chip in a card head; does not open or close the card. */
@@ -721,20 +739,39 @@ function cleanOffset(textEl: HTMLElement, node: Node, offset: number, len: numbe
 	return seg.dataset.kind === "c" && node.nodeType === Node.TEXT_NODE ? c + offset : c;
 }
 
-/** The annotation list under the lyrics: open ones with their actions, the rest folded. */
+/** The annotation list under the lyrics: open ones with their actions, stilmittel, the rest folded. */
 function annotationList(parent: HTMLElement, notes: LyricsNotes, view: AnnotatedLyrics, issues: Issue[], env: RenderEnv, edit?: LyricsEdit) {
 	const box = el(parent, "div", "hv-lyr-notes");
-	const open = notes.anmerkungen.filter((a) => a.status === "offen");
-	const done = notes.anmerkungen.filter((a) => a.status !== "offen");
+	const isDevice = (a: Annotation) => a.art === "stilmittel";
+	const open = notes.anmerkungen.filter((a) => a.status === "offen" && !isDevice(a));
+	const done = notes.anmerkungen.filter((a) => a.status !== "offen" && !isDevice(a));
+	const devices = notes.anmerkungen.filter(isDevice);
 	const head = el(box, "div", "hv-lyr-notes-head");
 	el(head, "span", { cls: "hv-sg-label", text: open.length ? `Anmerkungen (${open.length} offen)` : "Anmerkungen" });
-	if (edit) el(head, "span", { cls: "hv-lyr-notes-hint", text: "Text markieren → Kommentar oder Vorschlag" });
+	if (edit) el(head, "span", { cls: "hv-lyr-notes-hint", text: "Text markieren → Kommentar, Vorschlag oder Stilmittel (auch über mehrere Zeilen)" });
+	const card = () => parent.closest(".hv-lyr");
+	const hot = (id: string, on: boolean) => {
+		card()?.querySelectorAll(`.hv-lyr-mark[data-ann~="${id}"]`).forEach((m) => m.classList.toggle("is-hot", on));
+		const span = view.devices.find((x) => x.id === id);
+		if (span)
+			for (let i = span.from; i <= span.to; i++) card()?.querySelector(`.hv-lyr-line[data-line="${i}"]`)?.classList.toggle("is-device-hot", on);
+	};
+	const buttons = (row: HTMLElement) => {
+		const acts = el(row, "div", "hv-lyr-note-acts");
+		return (label: string, run: () => void, cls = "") => {
+			const b = el(acts, "button", { cls: `hv-lyr-note-btn${cls ? ` ${cls}` : ""}`, text: label });
+			b.addEventListener("click", (e) => {
+				e.preventDefault();
+				run();
+			});
+		};
+	};
 	const item = (parent: HTMLElement, a: Annotation) => {
 		const row = el(parent, "div", { cls: `hv-lyr-note is-${a.art} is-${a.status === "übernommen" ? "uebernommen" : a.status}`, attr: { "data-ann": a.id } });
 		const top = el(row, "div", "hv-lyr-note-top");
-		el(top, "span", { cls: "hv-lyr-note-kind", text: a.art === "vorschlag" ? "Vorschlag" : "Kommentar" });
+		el(top, "span", { cls: "hv-lyr-note-kind", text: a.art === "vorschlag" ? "Vorschlag" : a.art === "stilmittel" ? a.typ ?? "Stilmittel" : "Kommentar" });
 		const quote = el(top, "span", "hv-lyr-note-quote");
-		el(quote, "span", { cls: "hv-lyr-note-old", text: `„${a.stelle ?? a.zeile}“` });
+		el(quote, "span", { cls: "hv-lyr-note-old", text: a.bis ? `„${a.zeile}“ … „${a.bis}“` : `„${a.stelle ?? a.zeile}“` });
 		if (a.art === "vorschlag" && a.ersatz !== undefined) {
 			txt(quote, " → ");
 			el(quote, "span", { cls: "hv-lyr-note-new", text: a.ersatz ? `„${a.ersatz}“` : "(streichen)" });
@@ -745,39 +782,78 @@ function annotationList(parent: HTMLElement, notes: LyricsNotes, view: Annotated
 		const bits = [where, a.status !== "offen" ? STATE_LABEL[a.status] : "", a.datum ? showDateShort(a.datum) : "", a.von ? `von ${a.von}` : ""].filter(Boolean);
 		if (view.orphans.includes(a.id)) bits.unshift("Zeile steht nicht mehr im Text");
 		txt(meta, bits.join(" · "));
+		row.addEventListener("mouseenter", () => hot(a.id, true));
+		row.addEventListener("mouseleave", () => hot(a.id, false));
 		if (!edit) return;
-		const acts = el(row, "div", "hv-lyr-note-acts");
-		const btn = (label: string, run: () => void, cls = "") => {
-			const b = el(acts, "button", { cls: `hv-lyr-note-btn${cls ? ` ${cls}` : ""}`, text: label });
-			b.addEventListener("click", (e) => {
-				e.preventDefault();
-				run();
-			});
-		};
-		if (a.status === "offen") {
+		const btn = buttons(row);
+		if (a.art === "stilmittel") {
+			btn("Bearbeiten", () => edit.edit(a.id));
+			btn("Entfernen", () => edit.remove(a.id));
+		} else if (a.status === "offen") {
 			if (a.art === "vorschlag") btn("Übernehmen", () => edit.accept(a.id), "mod-cta");
 			btn(a.art === "vorschlag" ? "Verwerfen" : "Erledigt", () => edit.setStatus(a.id, a.art === "vorschlag" ? "verworfen" : "erledigt"));
 			btn("Bearbeiten", () => edit.edit(a.id));
 		} else if (a.status !== "übernommen") btn("Wieder öffnen", () => edit.setStatus(a.id, "offen"));
-		row.addEventListener("mouseenter", () => hot(a.id, true));
-		row.addEventListener("mouseleave", () => hot(a.id, false));
 	};
-	const hot = (id: string, on: boolean) =>
-		parent.closest(".hv-lyr")?.querySelectorAll(`.hv-lyr-mark[data-ann~="${id}"]`).forEach((m) => m.classList.toggle("is-hot", on));
-	if (!notes.anmerkungen.length) el(box, "div", { cls: "hv-empty", text: edit ? "Noch keine Anmerkungen. Markiere Text in den Lyrics." : "Keine Anmerkungen." });
+	if (!open.length && !devices.length && !done.length) el(box, "div", { cls: "hv-empty", text: edit ? "Noch keine Anmerkungen. Markiere Text in den Lyrics." : "Keine Anmerkungen." });
 	for (const a of open) item(box, a);
+	if (devices.length) {
+		const h = el(box, "div", "hv-lyr-notes-head hv-lyr-devices-head");
+		el(h, "span", { cls: "hv-sg-label", text: `Stilmittel (${devices.length})` });
+		// By stanza, in the order of the text.
+		const lineOf = (a: Annotation) => view.devices.find((x) => x.id === a.id)?.from ?? Number.MAX_SAFE_INTEGER;
+		let stanza = -2;
+		for (const a of [...devices].sort((x, y) => lineOf(x) - lineOf(y))) {
+			const from = lineOf(a);
+			const st = from === Number.MAX_SAFE_INTEGER ? -1 : view.lines[from].stanza;
+			if (st !== stanza) {
+				stanza = st;
+				const name = st >= 0 ? view.stanzas[st].section ?? `Strophe ${st + 1}` : "Ohne Zeile";
+				el(box, "div", { cls: "hv-lyr-devices-stanza", text: name });
+			}
+			item(box, a);
+		}
+	}
 	if (done.length) {
 		const d = el(box, "details", { cls: "hv-lyr-notes-done", attr: { "data-hv-key": "lyrics-notes-done" } });
 		el(d, "summary", { text: `Erledigt (${done.length})` });
 		for (const a of done) item(d, a);
 	}
-	const manual = notes.gliederung.length + notes.reime.length;
+	const manual = notes.gliederung.length + notes.reime.length + notes.betonung.length;
 	if (manual)
 		el(box, "div", {
 			cls: "hv-lyr-notes-manual",
-			text: `Von Hand gesetzt: ${[notes.gliederung.length ? `${notes.gliederung.length}× Gliederung` : "", notes.reime.length ? `${notes.reime.length}× Reim` : ""].filter(Boolean).join(", ")}`,
+			text: `Von Hand gesetzt: ${[
+				notes.gliederung.length ? `${notes.gliederung.length}× Gliederung` : "",
+				notes.reime.length ? `${notes.reime.length}× Reim` : "",
+				notes.betonung.length ? `${notes.betonung.length}× Betonung` : "",
+			]
+				.filter(Boolean)
+				.join(", ")}`,
 		});
 	if (issues.length) issuesView(el(box, "div", "hv-lyr-notes-issues"), issues, "", env);
+}
+
+/** Legend of the sound groups (shown with „Klang“): colour, kind, sound, words. */
+function soundLegend(parent: HTMLElement, notes: LyricsNotes, edit?: LyricsEdit) {
+	const box = el(parent, "div", "hv-lyr-klang");
+	const head = el(box, "div", "hv-lyr-notes-head");
+	el(head, "span", { cls: "hv-sg-label", text: "Klang" });
+	if (edit) el(head, "span", { cls: "hv-lyr-notes-hint", text: "Wort markieren → Verbinden" });
+	if (!notes.klang.length) {
+		el(box, "div", { cls: "hv-empty", text: edit ? "Noch keine Klanggruppen. Markiere ein Wort und wähle „Verbinden“." : "Keine Klanggruppen." });
+		return;
+	}
+	const list = el(box, "div", "hv-lyr-klang-list");
+	notes.klang.forEach((g, i) => {
+		const chip = el(list, "span", `hv-lyr-klang-chip hv-klang-${i % 6}`);
+		el(chip, "b", { text: g.art });
+		if (g.laut) txt(chip, ` ${g.laut}`);
+		el(chip, "span", { cls: "hv-lyr-klang-words", text: ` ${g.stellen.map((p) => p.stelle).join(" / ")}` });
+		chip.addEventListener("mouseenter", () => parent.closest(".hv-lyr")?.querySelectorAll(`[data-group~="${g.id}"]`).forEach((m) => m.classList.add("is-hot")));
+		chip.addEventListener("mouseleave", () => parent.closest(".hv-lyr")?.querySelectorAll(`[data-group~="${g.id}"]`).forEach((m) => m.classList.remove("is-hot")));
+		if (edit) clickable(chip, "Gruppe bearbeiten", () => edit.sound(g.id));
+	});
 }
 
 function showDateShort(v: string): string {
@@ -791,7 +867,7 @@ export function renderLyrics(
 	title: string,
 	env: RenderEnv,
 	persona?: string,
-	view: LyricsView = LYRICS_VIEW_OFF,
+	view: Partial<LyricsView> = LYRICS_VIEW_OFF,
 	onView?: (view: LyricsView) => void,
 	notes: LyricsNotes = EMPTY_NOTES,
 	edit?: LyricsEdit,
@@ -799,7 +875,7 @@ export function renderLyrics(
 ): HTMLElement {
 	const root = el(parent, "div", "hv-root hv-note");
 	const d = el(root, "details", { cls: `hv-card hv-sg hv-lyr${edit ? " is-editable" : ""}`, attr: { "data-hv-key": "lyrics", open: "" } });
-	const state = { ...LYRICS_VIEW_OFF, ...view };
+	const state: LyricsView = { ...LYRICS_VIEW_OFF, ...view };
 	const apply = () => {
 		for (const k of Object.keys(LYRICS_VIEW_OFF) as (keyof LyricsView)[]) d.classList.toggle(`show-${k}`, state[k]);
 	};
@@ -811,19 +887,60 @@ export function renderLyrics(
 	el(ht, "div", { cls: "hv-sg-sub", text: [persona, "Lyrics"].filter(Boolean).join(" · ") });
 	const stanzas = lyricsStanzas(text);
 	const actions = el(s, "span", "hv-sg-actions");
-	const flip = (key: keyof LyricsView) => (on: boolean) => {
+	const set = (key: keyof LyricsView, on: boolean) => {
 		state[key] = on;
 		apply();
-		if (!on) hideMenu();
+		if (!state.anmerkungen && !state.klang) hideMenu();
 		onView?.({ ...state });
 	};
-	const openCount = notes.anmerkungen.filter((a) => a.status === "offen").length;
-	toggleChip(actions, "Gliederung", "Teile (Verse, Chorus, Bridge …) über den Strophen ein- oder ausblenden", state.gliederung, flip("gliederung"));
-	toggleChip(actions, "Metatags", "Metatags an ihrer Stelle im Text ein- oder ausblenden", state.metatags, flip("metatags"));
-	toggleChip(actions, "Reim", "Reimschema ein- oder ausblenden (Näherung nach der Schreibweise)", state.reim, flip("reim"));
-	toggleChip(actions, "Silben", "Silbenzahl je Zeile ein- oder ausblenden (Näherung; Begleitstimmen in Klammern zählen nicht)", state.silben, flip("silben"));
-	const annChip = toggleChip(actions, "Anmerkungen", "Anmerkungen (Kommentare, Vorschläge) im Text und als Liste ein- oder ausblenden", state.anmerkungen, flip("anmerkungen"));
+	const openCount = notes.anmerkungen.filter((a) => a.status === "offen" && a.art !== "stilmittel").length;
+	toggleChip(actions, "Gliederung", "Teile (Verse, Chorus, Bridge …) über den Strophen ein- oder ausblenden", state.gliederung, (on) => set("gliederung", on));
+	toggleChip(actions, "Metatags", "Metatags an ihrer Stelle im Text ein- oder ausblenden", state.metatags, (on) => set("metatags", on));
+	const annChip = toggleChip(actions, "Anmerkungen", "Anmerkungen (Kommentare, Vorschläge, Stilmittel) im Text und als Liste ein- oder ausblenden", state.anmerkungen, (on) => set("anmerkungen", on));
 	if (openCount) el(annChip, "span", { cls: "hv-lyr-toggle-count", text: String(openCount) });
+	// Analyse ▾: the analysis layers as check boxes in a small menu.
+	const analysisOn = () => ANALYSIS.filter(([k]) => state[k]).length;
+	const ana = el(actions, "span", { cls: "hv-lyr-toggle hv-lyr-ana", attr: { role: "button", tabindex: "0", "aria-haspopup": "true", title: "Analyse-Ebenen: Reim, Silben, Klang, Betonung" } });
+	const anaLabel = () => {
+		ana.textContent = "";
+		txt(ana, "Analyse");
+		const n = analysisOn();
+		if (n) el(ana, "span", { cls: "hv-lyr-ana-count", text: String(n) });
+		txt(ana, " ▾");
+		ana.classList.toggle("is-on", n > 0);
+	};
+	anaLabel();
+	const pop = el(d, "div", "hv-lyr-pop");
+	for (const [key, label, hint] of ANALYSIS) {
+		const row = el(pop, "label", { cls: "hv-lyr-pop-row", title: hint });
+		const cb = el(row, "input", { attr: { type: "checkbox" } }) as HTMLInputElement;
+		cb.checked = state[key];
+		txt(row, ` ${label}`);
+		cb.addEventListener("change", () => {
+			set(key, cb.checked);
+			anaLabel();
+		});
+	}
+	const closePop = (e?: Event) => {
+		if (e && (pop.contains(e.target as Node) || ana.contains(e.target as Node))) return;
+		pop.classList.remove("is-open");
+		d.ownerDocument.removeEventListener("pointerdown", closePop, true);
+	};
+	const openPop = (e: Event) => {
+		e.preventDefault();
+		e.stopPropagation();
+		if (pop.classList.contains("is-open")) return closePop();
+		const box = d.getBoundingClientRect();
+		const r = ana.getBoundingClientRect();
+		pop.style.top = `${r.bottom - box.top + 4}px`;
+		pop.style.right = `${Math.max(8, box.right - r.right)}px`;
+		pop.classList.add("is-open");
+		d.ownerDocument.addEventListener("pointerdown", closePop, true);
+	};
+	ana.addEventListener("click", openPop);
+	ana.addEventListener("keydown", (e) => {
+		if (e.key === "Enter" || e.key === " ") openPop(e);
+	});
 	copyButton(actions, () => stanzas.join("\n\n"), env, "Text ohne Metatags kopieren");
 	icon(actions, env, "chevron-right", "hv-icon hv-icon-xs hv-sg-chevron");
 	const body = el(d, "div", "hv-lyr-body");
@@ -831,6 +948,7 @@ export function renderLyrics(
 	const cols = el(body, "div", "hv-lyr-cols");
 	const lv = annotateLyrics(text, notes);
 	const byId = new Map(notes.anmerkungen.map((a) => [a.id, a]));
+	const groupOf = new Map(notes.klang.map((g, i) => [g.id, { g, color: i % 6 }]));
 	const tagLine = (p: HTMLElement, tag: string) => el(p, "span", { cls: "hv-lyr-tag", text: tag });
 	lv.stanzas.forEach((st, i) => {
 		const src = lv.structure.stanzas[i];
@@ -846,44 +964,100 @@ export function renderLyrics(
 		}
 		for (const tag of src.tags) tagLine(p, tag);
 		st.lines.forEach((l, j) => {
+			// Direction tags inside the stanza ([Whisper] …): only shown with „Metatags“, no gap otherwise.
+			const lead = src.lines[j].lead;
+			if (lead) for (const tag of lead) tagLine(p, tag);
 			const line = el(p, "span", { cls: "hv-lyr-line", attr: { "data-line": String(l.index) } });
 			const rh = el(line, "span", {
-				cls: `hv-lyr-rhyme${l.rhymed ? ` is-rhymed hv-rhyme-${(l.rhyme.charCodeAt(0) - 65) % 6}` : ""}${l.manualRhyme ? " is-manual" : ""}`,
+				cls: `hv-lyr-rhyme${l.rhymed ? ` is-rhymed hv-rhyme-${(l.rhyme.charCodeAt(0) - 65) % 6}` : ""}${l.manualRhyme ? " is-manual" : ""}${l.rhyme.endsWith("′") ? " is-impure" : ""}`,
 				text: l.rhyme === "-" ? "–" : l.rhyme,
 				attr: { "aria-hidden": "true" },
 			});
 			if (edit) clickable(rh, l.manualRhyme ? "Von Hand gesetzt; klicken zum Ändern" : "Reim von Hand setzen", () => edit.rhyme(l.index, l.rhyme, l.manualRhyme));
 			const t = el(line, "span", { cls: "hv-lyr-text", attr: { "data-len": String(l.text.length) } });
-			// Words, inline metatags (shown with the toggle) and marked passages.
-			const segs = lineSegments(src.lines[j].raw, l.marks);
-			// c: place in the clean text where the next piece starts (for reading selections back).
+			// After direction tags inside a stanza: start a new section here (inline, takes no extra line).
+			if (lead && edit) {
+				const split = el(line, "span", { cls: "hv-lyr-split", text: "+ Teil", attr: { "aria-hidden": "true" } });
+				clickable(split, "Hier einen neuen Teil beginnen (landet nicht in den Metatags)", () => edit.section(l.index, undefined, false));
+			}
+			// Words, inline metatags (shown with the toggle), marked passages, sound groups, stress.
+			const stressMarks = l.stress.map((sy, n) => ({ id: `~${n}${sy.stressed ? "!" : ""}`, start: sy.start, end: sy.end }));
+			const segs = lineSegments(src.lines[j].raw, [...l.marks, ...l.sound, ...stressMarks]);
 			let c = 0;
 			segs.forEach((seg, k) => {
 				const kind = seg.tag ? "t" : seg.start !== undefined ? "c" : "d";
 				if (kind === "c") c = seg.start!;
-				const cls = seg.tag ? "hv-lyr-itag" : seg.marks.length ? `hv-lyr-mark is-${byId.get(seg.marks[0])?.art ?? "kommentar"}` : "hv-lyr-seg";
-				const span = el(t, "span", { cls, text: seg.text, attr: { "data-c": String(c), "data-kind": kind } });
-				if (kind === "c") c += seg.text.length;
-				if (seg.marks.length) {
-					span.dataset.ann = seg.marks.join(" ");
-					span.title = seg.marks.map((id) => byId.get(id)).map((a) => (a?.art === "vorschlag" ? `→ ${a.ersatz ?? ""}${a.notiz ? ` (${a.notiz})` : ""}` : a?.notiz ?? "Kommentar")).join("\n");
-					span.addEventListener("click", () => {
-						const row = d.querySelector<HTMLElement>(`.hv-lyr-note[data-ann="${seg.marks[0]}"]`);
-						row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-						row?.classList.add("is-flash");
-						window.setTimeout(() => row?.classList.remove("is-flash"), 1200);
-					});
+				const ann = seg.marks.filter((m) => byId.has(m));
+				const snd = seg.marks.filter((m) => m.includes("#"));
+				const syl = seg.marks.find((m) => m.startsWith("~"));
+				const cls = [seg.tag ? "hv-lyr-itag" : "hv-lyr-seg"];
+				if (ann.length) cls.push("hv-lyr-mark", `is-${byId.get(ann[0])?.art ?? "kommentar"}`);
+				if (snd.length) {
+					const g = groupOf.get(snd[0].split("#")[0]);
+					cls.push("hv-lyr-snd", `hv-klang-${g?.color ?? 0}`);
 				}
+				if (syl?.endsWith("!")) cls.push("hv-lyr-stress");
+				const span = el(t, "span", { cls: cls.join(" "), text: seg.text, attr: { "data-c": String(c), "data-kind": kind } });
+				if (syl) span.dataset.syl = syl.slice(1).replace("!", "");
+				if (kind === "c") c += seg.text.length;
+				if (ann.length) {
+					span.dataset.ann = ann.join(" ");
+					span.title = ann
+						.map((id) => byId.get(id))
+						.map((a) => (a?.art === "vorschlag" ? `→ ${a.ersatz ?? ""}${a.notiz ? ` (${a.notiz})` : ""}` : a?.notiz ?? "Kommentar"))
+						.join("\n");
+				}
+				if (snd.length) {
+					const groups = [...new Set(snd.map((m) => m.split("#")[0]))];
+					span.dataset.group = groups.join(" ");
+					const g = groupOf.get(groups[0])?.g;
+					if (g && !span.title) span.title = `${g.art}${g.laut ? ` ${g.laut}` : ""}: ${g.stellen.map((x) => x.stelle).join(" / ")}`;
+				}
+				if (ann.length || snd.length)
+					span.addEventListener("click", (e) => {
+						// With „Betonung“ on, a click on a word flips the stress instead.
+						if (state.betonung && edit) return;
+						const sel = d.ownerDocument.getSelection();
+						if (sel && !sel.isCollapsed) return;
+						if (snd.length && state.klang && edit) {
+							e.stopPropagation();
+							const [g, n] = snd[0].split("#");
+							edit.sound(g, Number(n));
+							return;
+						}
+						if (ann.length && state.anmerkungen) {
+							const row = d.querySelector<HTMLElement>(`.hv-lyr-note[data-ann="${ann[0]}"]`);
+							row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+							row?.classList.add("is-flash");
+							window.setTimeout(() => row?.classList.remove("is-flash"), 1200);
+						}
+					});
 				// A suggestion shows its replacement right after the marked passage.
 				const next = segs[k + 1];
-				for (const id of seg.marks) {
+				for (const id of ann) {
 					const a = byId.get(id);
 					if (a?.art === "vorschlag" && a.ersatz !== undefined && !next?.marks.includes(id))
 						el(t, "span", { cls: "hv-lyr-sugg", text: a.ersatz ? ` → ${a.ersatz}` : " → (streichen)", attr: { "data-c": String(c), "data-kind": "s" } });
 				}
 			});
+			if (edit)
+				t.addEventListener("click", (e) => {
+					if (!state.betonung) return;
+					const sel = d.ownerDocument.getSelection();
+					if (sel && !sel.isCollapsed) return;
+					const seg = (e.target as HTMLElement).closest<HTMLElement>("[data-syl]");
+					if (!seg || !t.contains(seg)) return;
+					e.stopPropagation();
+					edit.stress(l.index, Number(seg.dataset.syl), l.meter);
+				});
 			const count = new Set(l.marks.map((m) => m.id)).size;
 			if (count) el(line, "span", { cls: "hv-lyr-ann", text: String(count), attr: { "aria-hidden": "true" } });
+			el(line, "span", {
+				cls: `hv-lyr-meter${l.meterGroup !== undefined ? ` is-same hv-rhyme-${l.meterGroup}` : ""}${l.manualStress ? " is-manual" : ""}${l.staleStress ? " is-stale" : ""}`,
+				text: l.meter.replace(/x/g, "·").replace(/\//g, "—"),
+				title: `${l.meter}${l.manualStress ? " (von Hand)" : " (Vorschlag)"}${l.staleStress ? "; das gesetzte Muster passt nicht mehr zu den Silben" : ""}`,
+				attr: { "aria-hidden": "true" },
+			});
 			el(line, "span", { cls: "hv-lyr-syl", text: String(l.syllables), attr: { "aria-hidden": "true" } });
 		});
 	});
@@ -891,47 +1065,59 @@ export function renderLyrics(
 		const p = el(cols, "div", "hv-lyr-stanza hv-lyr-end");
 		for (const tag of lv.structure.end) tagLine(p, tag);
 	}
+	soundLegend(body, notes, edit);
 	annotationList(body, notes, lv, noteIssues, env, edit);
 
-	// Selecting text (only with the annotations shown) offers comment or suggestion.
+	// Selecting text offers comment, suggestion, stilmittel (with „Anmerkungen“) and connect (with „Klang“).
 	const menu = el(d, "div", "hv-lyr-menu");
-	let pick: { index: number; start: number; end: number } | undefined;
+	let pick: { index: number; start: number; end: number; toIndex?: number } | undefined;
 	const hideMenu = () => {
 		menu.classList.remove("is-open");
 		pick = undefined;
 	};
 	if (edit) {
-		for (const [label, art] of [
-			["Kommentar", "kommentar"],
-			["Vorschlag", "vorschlag"],
-		] as const) {
-			const b = el(menu, "button", { cls: "hv-lyr-menu-btn", text: label });
+		const btns: [string, string, () => void][] = [
+			["Kommentar", "one ann", () => pick && edit.annotate(pick.index, pick.start, pick.end, "kommentar")],
+			["Vorschlag", "one ann", () => pick && edit.annotate(pick.index, pick.start, pick.end, "vorschlag")],
+			["Stilmittel", "many ann", () => pick && edit.annotate(pick.index, pick.start, pick.end, "stilmittel", pick.toIndex)],
+			["Verbinden", "one klang", () => pick && edit.connect(pick.index, pick.start, pick.end)],
+		];
+		for (const [label, cls, run] of btns) {
+			const b = el(menu, "button", { cls: `hv-lyr-menu-btn ${cls.split(" ").map((x) => `for-${x}`).join(" ")}`, text: label });
 			b.addEventListener("mousedown", (e) => e.preventDefault());
 			b.addEventListener("click", (e) => {
 				e.preventDefault();
 				const p = pick;
 				hideMenu();
 				if (!p) return;
+				pick = p;
 				d.ownerDocument.getSelection()?.removeAllRanges();
-				edit.annotate(p.index, p.start, p.end, art);
+				run();
+				pick = undefined;
 			});
 		}
+		const textOf = (n: Node) => (n.nodeType === Node.TEXT_NODE ? n.parentElement : (n as HTMLElement))?.closest<HTMLElement>(".hv-lyr-text");
 		const check = () => {
 			if (!d.isConnected) {
 				d.ownerDocument.removeEventListener("selectionchange", onChange);
 				return;
 			}
 			const sel = d.ownerDocument.getSelection();
-			if (!state.anmerkungen || !sel || sel.isCollapsed || !sel.rangeCount) return hideMenu();
+			if ((!state.anmerkungen && !state.klang) || !sel || sel.isCollapsed || !sel.rangeCount) return hideMenu();
 			const r = sel.getRangeAt(0);
-			const el1 = (r.startContainer.nodeType === Node.TEXT_NODE ? r.startContainer.parentElement : (r.startContainer as HTMLElement))?.closest<HTMLElement>(".hv-lyr-text");
-			const el2 = (r.endContainer.nodeType === Node.TEXT_NODE ? r.endContainer.parentElement : (r.endContainer as HTMLElement))?.closest<HTMLElement>(".hv-lyr-text");
-			if (!el1 || el1 !== el2 || !d.contains(el1)) return hideMenu();
-			const len = Number(el1.dataset.len ?? 0);
-			const start = cleanOffset(el1, r.startContainer, r.startOffset, len);
-			const end = cleanOffset(el1, r.endContainer, r.endOffset, len);
-			if (end <= start) return hideMenu();
-			pick = { index: Number(el1.parentElement?.dataset.line ?? 0), start, end };
+			const el1 = textOf(r.startContainer);
+			const el2 = textOf(r.endContainer);
+			if (!el1 || !el2 || !d.contains(el1) || !d.contains(el2)) return hideMenu();
+			const i1 = Number(el1.parentElement?.dataset.line ?? 0);
+			const i2 = Number(el2.parentElement?.dataset.line ?? 0);
+			const start = cleanOffset(el1, r.startContainer, r.startOffset, Number(el1.dataset.len ?? 0));
+			const end = cleanOffset(el2, r.endContainer, r.endOffset, Number(el2.dataset.len ?? 0));
+			const one = el1 === el2;
+			if (one && end <= start) return hideMenu();
+			if (!one && !state.anmerkungen) return hideMenu();
+			pick = one ? { index: i1, start, end } : { index: Math.min(i1, i2), start: 0, end: 0, toIndex: Math.max(i1, i2) };
+			menu.classList.toggle("is-one", one);
+			menu.classList.toggle("is-many", !one);
 			const box = d.getBoundingClientRect();
 			const rect = r.getBoundingClientRect();
 			menu.style.left = `${Math.max(8, rect.left - box.left)}px`;

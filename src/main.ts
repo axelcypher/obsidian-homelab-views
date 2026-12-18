@@ -515,7 +515,7 @@ const LYRICS_VIEW_KEY = "homelab-views:lyrics-view";
 function lyricsView(): LyricsView {
 	try {
 		const v = JSON.parse(window.localStorage.getItem(LYRICS_VIEW_KEY) ?? "{}") as Partial<LyricsView>;
-		return { gliederung: v.gliederung === true, metatags: v.metatags === true, reim: v.reim === true, silben: v.silben === true, anmerkungen: v.anmerkungen === true };
+		return { gliederung: v.gliederung === true, metatags: v.metatags === true, reim: v.reim === true, silben: v.silben === true, anmerkungen: v.anmerkungen === true, klang: v.klang === true, betonung: v.betonung === true };
 	} catch {
 		return { ...LYRICS_VIEW_OFF };
 	}

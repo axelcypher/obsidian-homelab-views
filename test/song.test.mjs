@@ -109,8 +109,8 @@ YOU TOLD ME WHEN TO SPEAK [scream]
 Sweet dreams.
 [End]
 `;
-	test("stanzas without metatags; round brackets and capitals stay", () => {
-		assert.deepEqual(lyricsStanzas(text), ["Hush now.\nClose your eyes.", "YOU TOLD ME WHEN TO SPEAK\n(oh oh) you told me", "Sweet dreams."]);
+	test("stanzas without metatags; round brackets and capitals stay; a direction tag does not split", () => {
+		assert.deepEqual(lyricsStanzas(text), ["Hush now.\nClose your eyes.", "YOU TOLD ME WHEN TO SPEAK\n(oh oh) you told me\nSweet dreams."]);
 	});
 	test("pieces mark the tags", () => {
 		assert.deepEqual(lyricsPieces("a [b] c"), [
@@ -372,14 +372,29 @@ describe("lyrics structure", () => {
 	test("stanzas keep their tags, sections and inline tags; breaks as lyricsStanzas", () => {
 		const text = "[Intro - static]\n\nIs this on?\n\n[Verse 1]\n[Soft whisper]\nI live here\nSix. [glitch] Five.\n[Whisper]\nquiet now\n\n[End]";
 		const s = lyricsStructure(text);
-		assert.equal(s.stanzas.length, 3);
+		assert.equal(s.stanzas.length, 2);
 		assert.equal(s.stanzas[0].section, "Intro");
 		assert.deepEqual(s.stanzas[1].tags, ["[Verse 1]", "[Soft whisper]"]);
 		assert.equal(s.stanzas[1].section, "Verse 1");
 		assert.deepEqual(s.stanzas[1].lines[1], { text: "Six. Five.", raw: "Six. [glitch] Five.", at: s.stanzas[1].lines[1].at });
-		assert.equal(s.stanzas[2].section, undefined);
+		assert.deepEqual(s.stanzas[1].lines[2].lead, ["[Whisper]"]);
 		assert.deepEqual(s.end, ["[End]"]);
 		assert.deepEqual(s.stanzas.map((st) => st.lines.map((l) => l.text).join("\n")), lyricsStanzas(text));
+	});
+
+	test("direction tags with blank lines stay in the stanza; section tags and plain blank lines split", () => {
+		const text = "[Verse 2]\nI feel you buzzing\nNineteen times\n\n[Whisper]\n\nCome home.\n\n[Explosive scream]\n\nI THROW THE PHONE\n\n[Hook]\nRun, run\n\nDon't look back\n\n[Snarl]\n\nThen I see it";
+		const s = lyricsStructure(text);
+		assert.deepEqual(s.stanzas.map((st) => [st.section, st.lines.map((l) => l.text)]), [
+			["Verse 2", ["I feel you buzzing", "Nineteen times", "Come home.", "I THROW THE PHONE"]],
+			["Hook", ["Run, run"]],
+			[undefined, ["Don't look back", "Then I see it"]],
+		]);
+		assert.deepEqual(s.stanzas[0].lines[2].lead, ["[Whisper]"]);
+		// A section set by hand splits at the tags before that line (not elsewhere).
+		const m = lyricsStructure(text, new Set(["Then I see it", "Nineteen times"]));
+		assert.deepEqual(m.stanzas.map((st) => st.lines.length), [4, 1, 1, 1]);
+		assert.deepEqual(m.stanzas[3].tags, ["[Snarl]"]);
 	});
 
 	test("a section tag at the start of the first line", () => {
