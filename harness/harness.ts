@@ -420,7 +420,8 @@ else if (view.startsWith("persona-")) {
 	const p = rec ? parsePersona(rec.frontmatter?.[PERSONA_KEY]).persona : undefined;
 	const personaRef = p ? { name: p.name, target: noteRef(rec!.path), thumb: p.bild ? env.image!(p.bild) : undefined } : undefined;
 	el(md, "h2", { text: "Suno" });
-	const inline = el(md, "div", "block-language-suno");
+	// As SongBlock does: only the note's first suno block carries hv-sg-first.
+	const inline = el(md, "div", "block-language-suno hv-sg-first");
 	el(inline, "div", { cls: "hv-root hv-sg-aside", text: "Suno-Prompt: rechts neben dem Text." });
 	renderSuno(inline, block, issues, "Beispiel-Song", { text: lyrics }, env, personaRef);
 	if (view === "song-side") {
@@ -435,6 +436,11 @@ else if (view.startsWith("persona-")) {
 	}
 	el(md, "h2", { text: "Lyrics" });
 	renderLyrics(el(md, "div", "block-language-lyrics"), lyrics ?? "", "Beispiel-Song", env, personaRef?.name);
+	if (view === "song-side") {
+		// A second suno block stays in the text (only the first moves to the side column).
+		el(md, "h2", { text: "Zweiter Klangversuch" });
+		renderSuno(el(md, "div", "block-language-suno"), { ...block, title: "Beispiel-Song (zweiter Versuch)" }, issues, "Beispiel-Song", { text: lyrics }, env, personaRef);
+	}
 	if (view === "song-open") page.querySelectorAll<HTMLDetailsElement>("details.hv-sg-lyrics").forEach((d) => (d.open = true));
 	el(md, "h2", { text: "Notizen" });
 	el(md, "p", { text: "Der Refrain kommt zweimal; Suno wiederholt ihn auch ohne zweiten Block." });
