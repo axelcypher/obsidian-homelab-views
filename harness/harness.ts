@@ -619,7 +619,7 @@ else if (view.startsWith("persona-")) {
 	const md = el(sizer, "div", "markdown-rendered");
 	el(md, "h2", { text: "Lyrics" });
 	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: true, reim: true, silben: true, anmerkungen: false, klang: false, betonung: false });
-} else if (view === "lyrics-klang" || view === "lyrics-tags") {
+} else if (view === "lyrics-klang" || view === "lyrics-tags" || view === "lyrics-betonung") {
 	// Analysis layers (impure rhyme, sound groups, stilmittel, stress) and direction tags inside a stanza.
 	header("Nachtfahrt", [["tags", "musik · lyrics · beispiel"], ["status", "entwurf"]]);
 	const md = el(sizer, "div", "markdown-rendered");
@@ -704,7 +704,8 @@ betonung:
 	const log = (...a: unknown[]) => console.log("[edit]", ...a);
 	const edit = { annotate: log, edit: log, accept: log, setStatus: log, remove: log, section: log, rhyme: log, connect: log, sound: log, stress: log, syllables: log };
 	const tags = view === "lyrics-tags";
-	renderLyrics(el(md, "div", "block-language-lyrics"), text, "Nachtfahrt", env, "Rin Aokaze", { gliederung: true, metatags: false, reim: true, silben: false, anmerkungen: !tags, klang: !tags, betonung: !tags }, undefined, tags ? undefined : notes, edit);
+	const onlyStress = view === "lyrics-betonung";
+	renderLyrics(el(md, "div", "block-language-lyrics"), text, "Nachtfahrt", env, "Rin Aokaze", { gliederung: true, metatags: false, reim: true, silben: false, anmerkungen: !tags && !onlyStress, klang: !tags && !onlyStress, betonung: !tags }, undefined, tags ? undefined : notes, edit);
 } else if (view === "lyrics-gesungen" || view === "suno-prompt") {
 	// 1.28.0: sung version (LRC times, take, differences to the prompt) and the prompt in the Suno card.
 	header("Nachtfahrt", [["tags", "musik · lyrics · beispiel"], ["status", "entwurf"]]);

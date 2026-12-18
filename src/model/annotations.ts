@@ -467,8 +467,10 @@ export interface AnnotatedLine extends LyricsLine {
 	manualSplit: boolean;
 	/** A pattern set by hand no longer fits the syllables (then the guess is shown) */
 	staleStress: boolean;
-	/** Same pattern as another line of the stanza: colour slot (0–5), else undefined */
+	/** Same pattern as another line of the stanza: group number from 0, else undefined */
 	meterGroup?: number;
+	/** How many such groups the stanza has (the number is shown only from two on) */
+	meterGroups?: number;
 }
 
 export interface AnnotatedStanza {
@@ -581,15 +583,16 @@ export function annotateLyrics(text: string, notes: LyricsNotes = EMPTY_NOTES): 
 			for (const l of out) if (l.rhyme !== "-") count.set(rhymeBase(l.rhyme), (count.get(rhymeBase(l.rhyme)) ?? 0) + 1);
 			for (const l of out) l.rhymed = l.rhyme !== "-" && (count.get(rhymeBase(l.rhyme)) ?? 0) > 1;
 		}
-		// Lines of the stanza with the same stress pattern share a colour.
+		// Lines of the stanza with the same stress pattern share a group number (shown in the Betonung colour).
 		const meters = new Map<string, number>();
 		for (const l of out) if (l.meter.length > 1) meters.set(l.meter, (meters.get(l.meter) ?? 0) + 1);
 		const slot = new Map<string, number>();
 		for (const l of out)
 			if ((meters.get(l.meter) ?? 0) > 1) {
-				if (!slot.has(l.meter)) slot.set(l.meter, slot.size % 6);
+				if (!slot.has(l.meter)) slot.set(l.meter, slot.size);
 				l.meterGroup = slot.get(l.meter);
 			}
+		for (const l of out) if (l.meterGroup !== undefined) l.meterGroups = slot.size;
 		const manualSection = sectionOf.get(first);
 		return {
 			section: manualSection !== undefined ? manualSection || undefined : st.section,
