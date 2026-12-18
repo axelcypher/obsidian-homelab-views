@@ -27,7 +27,7 @@ import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
 import { ALBUM_KEY, PERSONA_KEY, SONG_BLOCKS, discography, findCodeBlocks, parseAlbum, parseDiscography, parseImagePrompt, parsePersona, parseSuno, parseTracklist, sameBlock } from "./model/song";
-import { renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
+import { LyricsView, renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
 import { SongTexts, collectReleases, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
 
 const HOVER_SOURCE = "axlc-homelab-views";
@@ -509,6 +509,17 @@ class HomelabBlock extends MarkdownRenderChild {
 /** Class on the first suno block of a note: only that one is replaced by the side column. */
 const SUNO_FIRST = "hv-sg-first";
 
+/** Last choice of the lyrics card toggles (rhyme scheme, syllables), the same for every note. */
+const LYRICS_VIEW_KEY = "homelab-views:lyrics-view";
+function lyricsView(): LyricsView {
+	try {
+		const v = JSON.parse(window.localStorage.getItem(LYRICS_VIEW_KEY) ?? "{}") as Partial<LyricsView>;
+		return { reim: v.reim === true, silben: v.silben === true };
+	} catch {
+		return { reim: false, silben: false };
+	}
+}
+
 class SongBlock extends MarkdownRenderChild {
 	/** Folds the reader opened or closed, by data-hv-key (kept across re-renders). */
 	private folds = new Map<string, boolean>();
@@ -593,7 +604,13 @@ class SongBlock extends MarkdownRenderChild {
 						// An invalid suno block shows its own error; the lyrics card goes on without persona.
 					}
 				}
-				renderLyrics(fresh, this.source, songTitle, env, persona);
+				renderLyrics(fresh, this.source, songTitle, env, persona, lyricsView(), (v) => {
+					try {
+						window.localStorage.setItem(LYRICS_VIEW_KEY, JSON.stringify(v));
+					} catch {
+						// Storage unavailable: the choice only holds until the next redraw.
+					}
+				});
 			} else if (this.kind === "diskografie") {
 				this.renderDiscography(fresh);
 			} else if (this.kind === "trackliste") {

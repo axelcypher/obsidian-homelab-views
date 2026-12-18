@@ -593,7 +593,7 @@ For the song texts of the project Raptured Drum (Suno). Seven cards, one lyrics 
   by name; each with version and status (other than `entwurf`). The key is not `album`, because song notes
   use `album` for the album title as text.
 - **`diskografie`** (code block in the persona note, usually empty): every note with an `albumkarte` whose
-  `interpret` links to this note (or names it), grouped by `typ` (Alben, EPs, Singles, …), each group by
+  `interpret` links to this note (or names it), outside `_archive`/`_archiv` folders, grouped by `typ` (Alben, EPs, Singles, …), each group by
   `erschienen` (undated last), with cover, date, song count, status and short line. Options:
   `interpret: "[[…]]"` (another persona), `typen: [album, single]` (only these kinds). A single is a
   release note like an album (`typ: single`); its songs are found the same way.
@@ -621,7 +621,11 @@ For the song texts of the project Raptured Drum (Suno). Seven cards, one lyrics 
 - **`lyrics`** (code block): the text exactly as it goes into Suno, metatags in `[…]` included. It is
   the only copy of the text: the Suno card of the same note reads it. The card shows it open, without
   metatags (own lines and inside lines; round brackets and capitals stay, the gaps become one stanza
-  break), two columns when wide, with a copy button for the clean text.
+  break), two columns when wide, with a copy button for the clean text. Two toggles in the head switch
+  on the rhyme scheme (a letter per line, A, B, C … per stanza, lines with the same ending share a
+  coloured letter) and the syllable count per line (right). Both are estimates from the spelling
+  (English rules: vowel groups, silent e, -es/-ed, common exceptions); backing vocals in round brackets
+  do not count unless the whole line is one. The choice is remembered for all lyrics cards.
 
 Both blocks re-render when the note (or the linked lyrics or persona note) changes.
 

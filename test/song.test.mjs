@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { core, y } from "./helpers.mjs";
 
-const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock, parseAlbum, albumTracks, parseImagePrompt, discography, parseDiscography, parseTracklist, releaseKey, showDate } = core;
+const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock, parseAlbum, albumTracks, parseImagePrompt, discography, parseDiscography, parseTracklist, releaseKey, showDate, syllables, lineSyllables, rhymeKey, lyricsAnalysis, isArchivePath } = core;
 
 describe("persona", () => {
 	test("reads the profile with image, voice, colours and album link", () => {
@@ -329,5 +329,33 @@ describe("trackliste", () => {
 		const { issues } = parseTracklist([{ Akt: "I" }, 5]);
 		assert.equal(issues.length, 2);
 		assert.ok(issues.every((i) => i.severity === "error"));
+	});
+});
+
+describe("lyrics analysis", () => {
+	test("syllables per word and line", () => {
+		const cases = { the: 1, light: 1, burns: 1, lonely: 2, little: 2, radio: 3, places: 2, lives: 1, burned: 1, wanted: 2, someone: 2, everything: 3, beautiful: 3, tonight: 2 };
+		for (const [w, n] of Object.entries(cases)) assert.equal(syllables(w), n, w);
+		assert.equal(lineSyllables("Between the weather report"), 7);
+		assert.equal(lineSyllables("Till the speakers bleed (bleed)"), 5);
+		assert.equal(lineSyllables("(leave it on)"), 3);
+		assert.equal(lineSyllables("Static-filled"), 3);
+	});
+
+	test("rhyme letters per stanza", () => {
+		const [lines] = lyricsAnalysis(["I live on a channel\nThat nobody sells\nBetween the weather report\nAnd the church bells"]);
+		assert.deepEqual(lines.map((l) => l.rhyme).join(""), "ABCB");
+		assert.deepEqual(lines.map((l) => l.rhymed), [false, true, false, true]);
+		assert.equal(rhymeKey("hold me tight"), rhymeKey("burning through the night"));
+		assert.equal(rhymeKey("I see the glow"), rhymeKey("you never let me go"));
+		assert.equal(rhymeKey("and I stay"), rhymeKey("I come back anyway"));
+		const [again] = lyricsAnalysis(["a\nb"]);
+		assert.equal(again[0].rhyme, "A");
+	});
+
+	test("archive folders", () => {
+		assert.equal(isArchivePath("Raptured Drum/_archive/_Album X.md"), true);
+		assert.equal(isArchivePath("Raptured Drum/Akari Kills/_Archiv/x.md"), true);
+		assert.equal(isArchivePath("Raptured Drum/Akari Kills/_Album LIGHTSICK.md"), false);
 	});
 });

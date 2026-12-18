@@ -541,6 +541,13 @@ else if (view.startsWith("persona-")) {
 	el(md, "p", { text: "Rin sendet auf einer Frequenz, die es offiziell nicht gibt. Wer sie hört, ist schon zu nah dran. Jede Strophe ist ein Sender, den man nur nachts empfängt; der Refrain ist das Rauschen dazwischen." });
 	el(md, "h2", { text: "Bildwelt" });
 	el(md, "p", { text: "Radios, Antennen, Rückkopplung, Senderwechsel, Störgeräusche, leere Autobahnen bei Nacht." });
+} else if (view === "lyrics-analyse") {
+	// The lyrics card with rhyme scheme and syllables switched on.
+	const note = __SONGS__.find((s) => s.path === "Beispiel-Song.md")!;
+	header("Beispiel-Song", [["tags", "musik · lyrics · suno · beispiel"], ["status", "entwurf"]]);
+	const md = el(sizer, "div", "markdown-rendered");
+	el(md, "h2", { text: "Lyrics" });
+	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { reim: true, silben: true });
 } else if (view === "song" || view === "song-open" || view === "song-side") {
 	// suno and lyrics blocks of Beispiel-Song.md, as the plugin's SongBlock renders them.
 	const note = __SONGS__.find((s) => s.path === "Beispiel-Song.md")!;

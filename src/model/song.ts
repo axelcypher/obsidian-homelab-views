@@ -731,6 +731,116 @@ export function lyricsStanzas(text: string): string[] {
 	return stanzas;
 }
 
+/* --------------------------------------------- lyrics: syllables and rhyme */
+
+const VOWELS = "aeiouyäöü";
+
+/** Letters of a word, lower case, apostrophes and other marks removed. */
+function letters(word: string): string {
+	return word.toLowerCase().replace(/[^a-zäöüß]/g, "");
+}
+
+/**
+ * Syllables of an English word, estimated from its spelling (vowel groups with the
+ * common exceptions: silent e, -es, -ed, -ely, two-vowel groups like ia/io/ua).
+ */
+const SYLLABLE_EXCEPTIONS: Record<string, number> = {
+	one: 1, once: 1, done: 1, gone: 1, none: 1, some: 1, come: 1, became: 2, become: 2, every: 2, evening: 2,
+	being: 2, seeing: 2, people: 2, business: 2, different: 3, area: 3, idea: 3, real: 1, really: 2, poem: 2,
+	quiet: 2, science: 2, lion: 2, create: 2, created: 3, creating: 3, naive: 2, cruel: 2, fuel: 2, maybe: 2,
+};
+const COMPOUND_TAILS = ["one", "thing", "where", "body", "time", "times", "day", "how", "way", "more", "less", "self", "light", "night", "home"];
+
+export function syllables(word: string): number {
+	const w = letters(word);
+	if (!w) return 0;
+	if (SYLLABLE_EXCEPTIONS[w] !== undefined) return SYLLABLE_EXCEPTIONS[w];
+	for (const tail of COMPOUND_TAILS)
+		if (w.length > tail.length + 2 && w.endsWith(tail)) return syllables(w.slice(0, -tail.length)) + syllables(tail);
+	const core = w.replace(/^y/, "");
+	let n = (core.match(/[aeiouyäöü]+/g) ?? []).length;
+	if (w.length > 3) {
+		if (/[^aeiouy]e$/.test(w) && !/[^aeiouy]le$/.test(w)) n--;
+		else if (/[^aeiouysxz]es$/.test(w) && !/(ch|sh|c|g)es$/.test(w)) n--;
+		else if (/[^aeiouytd]ed$/.test(w) || /[aeiou]yed$/.test(w)) n--;
+		if (/[^aeiouy]ely$/.test(w)) n--;
+	}
+	n += (w.match(/(?<![tcs])i[ao]|(?<![gq])ua|eo/g) ?? []).length;
+	return Math.max(1, n);
+}
+
+/** Round brackets are backing vocals; they only count when the whole line is one. */
+function mainPart(line: string): string {
+	const main = line.replace(/\([^)]*\)/g, " ").trim();
+	return main || line.replace(/[()]/g, " ").trim();
+}
+
+/** Estimated syllables of a lyrics line (backing vocals in round brackets left out). */
+export function lineSyllables(line: string): number {
+	return mainPart(line)
+		.split(/[\s\-–—/]+/)
+		.reduce((n, word) => n + syllables(word), 0);
+}
+
+/** Spelling endings that sound alike, applied to the last word before comparing. */
+const SOUND_RULES: [RegExp, string][] = [
+	[/^(do|to|too|two|who|you|through)$/, "uu"],
+	[/igh(t?)$/, "ai$1"],
+	[/^([^aeiou]*)(y|ie)$/, "$1ai"],
+	[/i([^aeiouy])e$/, "ai$1"],
+	[/a([^aeiouy])e$/, "ei$1"],
+	[/ai([^aeiouy]+)$/, "ei$1"],
+	[/(ay|ey|eigh)$/, "ei"],
+	[/o([^aeiouy])e$/, "ou$1"],
+	[/oa([^aeiouy]+)$/, "ou$1"],
+	[/(ow|oe|o)$/, "ou"],
+	[/(oo|ue|ew)$/, "uu"],
+	[/u([^aeiouy])e$/, "uu$1"],
+	[/e([^aeiouy])e$/, "ii$1"],
+	[/(ee|ea|y|ie)$/, "ii"],
+	[/ea([^aeiouy]+)$/, "ii$1"],
+	[/ck$/, "k"],
+];
+
+/** The sound of a line's ending as far as spelling tells: last vowel group and what follows. */
+export function rhymeKey(line: string): string {
+	const words = mainPart(line).split(/\s+/).map(letters).filter(Boolean);
+	let w = words[words.length - 1] ?? "";
+	if (w.length > 3 && /[^aeious]s$/.test(w)) w = w.slice(0, -1);
+	for (const [re, rep] of SOUND_RULES)
+		if (re.test(w)) {
+			w = w.replace(re, rep);
+			break;
+		}
+	const m = new RegExp(`[${VOWELS}]+[^${VOWELS}]*$`).exec(w);
+	return m ? m[0] : w;
+}
+
+export interface LyricsLine {
+	text: string;
+	syllables: number;
+	/** A, B, C … within the stanza; same letter = same ending */
+	rhyme: string;
+	/** True when another line of the stanza shares the letter */
+	rhymed: boolean;
+}
+
+/** Each stanza's lines with estimated syllables and rhyme letters. */
+export function lyricsAnalysis(stanzas: string[]): LyricsLine[][] {
+	return stanzas.map((st) => {
+		const lines = st.split("\n");
+		const keys = lines.map(rhymeKey);
+		const letter = new Map<string, string>();
+		const count = new Map<string, number>();
+		for (const k of keys) count.set(k, (count.get(k) ?? 0) + 1);
+		return lines.map((text, i) => {
+			const k = keys[i];
+			if (!letter.has(k)) letter.set(k, String.fromCharCode(65 + (letter.size % 26)));
+			return { text, syllables: lineSyllables(text), rhyme: letter.get(k)!, rhymed: !!k && (count.get(k) ?? 0) > 1 };
+		});
+	});
+}
+
 /** The lyrics as Suno gets them: line breaks normalised, outer blank lines removed. */
 export function lyricsForSuno(text: string): string {
 	return text.replace(/\r\n?/g, "\n").replace(/^\s*\n/, "").replace(/\s+$/, "");

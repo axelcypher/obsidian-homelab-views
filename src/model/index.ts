@@ -180,6 +180,11 @@ export function isPrivatePath(path: string): boolean {
 	return path.split("/").some((seg) => seg === "_privat" || seg === "_private");
 }
 
+/** True for archived notes: a folder `_archive` or `_archiv` anywhere in the path. */
+export function isArchivePath(path: string): boolean {
+	return path.split("/").some((seg) => /^_archiv(e)?$/i.test(seg));
+}
+
 /** True when `path` lies in folder `folder` (or `folder` is empty = whole vault). */
 export function inFolder(path: string, folder: string): boolean {
 	const f = folder.trim().replace(/^\/+|\/+$/g, "");
