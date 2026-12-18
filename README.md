@@ -574,7 +574,7 @@ and groups).
 
 ## Songs and personas
 
-For the song texts of the project Raptured Drum (Suno). Eight cards, one lyrics text:
+For the song texts of the project Raptured Drum (Suno). Nine cards, one lyrics text:
 
 - **`persona`** (frontmatter of the persona note): profile with picture (`bild: "[[….png]]"`), name,
   original spelling, concept, short line, nickname, fans, age, voice (`stimme.clean`, `stimme.scream`, more
@@ -592,6 +592,16 @@ For the song texts of the project Raptured Drum (Suno). Eight cards, one lyrics 
   `status: ersetzt`) and `_` notes, ordered by `track`, then by the order the album note links them, then
   by name; each with version and status (other than `entwurf`). The key is not `album`, because song notes
   use `album` for the album title as text.
+- **`songkarte`** (frontmatter of the song note): the song's profile, placed like persona and album
+  (side column above the Suno card, otherwise on top, folded row on phones). Fixed keys: `titel`, `art`
+  (kind, text or list: badges), `kurz`, `beschreibung` (multi-line), `bild`, `verbindungen` (list of
+  `"[[Song]]"` or `{song, art, notiz}`: transitions, callbacks, reprises …; songs whose card names this
+  one appear too, as „verweist hierher“), `revisionen` (list of `{version, datum, notiz}`; the version
+  files `<Titel> (vN).md` next to the note or in its `_archive` are listed and linked by themselves, the
+  current `version` of the note on top), `notizen` (text or list), `abschnitte` (title: text, free
+  sections) and `weitere`. Every other key becomes a row (`tempo: 78 BPM` → „Tempo“), so the card can be
+  shaped freely. Album (linked to the note with that `albumkarte`), track, version and status come from
+  the note's own properties, the performer from the suno block.
 - **`diskografie`** (code block in the persona note, usually empty): every note with an `albumkarte` whose
   `interpret` links to this note (or names it), outside `_archive`/`_archiv` folders, grouped by `typ` (Alben, EPs, Singles, …), each group by
   `erschienen` (undated last), with cover, date, song count, status and short line. Options:

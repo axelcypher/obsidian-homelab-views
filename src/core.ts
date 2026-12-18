@@ -20,3 +20,4 @@ export * from "./model/tables";
 export * from "./model/monitoring";
 export * from "./model/song";
 export * from "./model/annotations";
+export * from "./model/songcard";
