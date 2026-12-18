@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { core, y } from "./helpers.mjs";
 
-const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock, parseAlbum, albumTracks, parseImagePrompt, discography, parseDiscography, parseTracklist, releaseKey, showDate, syllables, lineSyllables, rhymeKey, lyricsAnalysis, isArchivePath } = core;
+const { parsePersona, parseColor, wikiValue, parseSuno, sunoLimits, lyricsStanzas, lyricsPieces, lyricsForSuno, findCodeBlocks, findLyrics, sameBlock, parseAlbum, albumTracks, parseImagePrompt, discography, parseDiscography, parseTracklist, releaseKey, showDate, syllables, lineSyllables, rhymeKey, lyricsAnalysis, isArchivePath, lyricsStructure, sectionName } = core;
 
 describe("persona", () => {
 	test("reads the profile with image, voice, colours and album link", () => {
@@ -357,5 +357,34 @@ describe("lyrics analysis", () => {
 		assert.equal(isArchivePath("Raptured Drum/_archive/_Album X.md"), true);
 		assert.equal(isArchivePath("Raptured Drum/Akari Kills/_Archiv/x.md"), true);
 		assert.equal(isArchivePath("Raptured Drum/Akari Kills/_Album LIGHTSICK.md"), false);
+	});
+});
+
+describe("lyrics structure", () => {
+	test("section names from metatags", () => {
+		assert.equal(sectionName("[Verse 1 - close-mic, soft]"), "Verse 1");
+		assert.equal(sectionName("[Pre-Chorus: building]"), "Pre-Chorus");
+		assert.equal(sectionName("[Hook]"), "Hook");
+		assert.equal(sectionName("[Bridge (half-time)]"), "Bridge");
+		assert.equal(sectionName("[Whisper]"), undefined);
+	});
+
+	test("stanzas keep their tags, sections and inline tags; breaks as lyricsStanzas", () => {
+		const text = "[Intro - static]\n\nIs this on?\n\n[Verse 1]\n[Soft whisper]\nI live here\nSix. [glitch] Five.\n[Whisper]\nquiet now\n\n[End]";
+		const s = lyricsStructure(text);
+		assert.equal(s.stanzas.length, 3);
+		assert.equal(s.stanzas[0].section, "Intro");
+		assert.deepEqual(s.stanzas[1].tags, ["[Verse 1]", "[Soft whisper]"]);
+		assert.equal(s.stanzas[1].section, "Verse 1");
+		assert.deepEqual(s.stanzas[1].lines[1], { text: "Six. Five.", raw: "Six. [glitch] Five." });
+		assert.equal(s.stanzas[2].section, undefined);
+		assert.deepEqual(s.end, ["[End]"]);
+		assert.deepEqual(s.stanzas.map((st) => st.lines.map((l) => l.text).join("\n")), lyricsStanzas(text));
+	});
+
+	test("a section tag at the start of the first line", () => {
+		const s = lyricsStructure("[Chorus] Turn me up\nTurn me up");
+		assert.equal(s.stanzas[0].section, "Chorus");
+		assert.equal(s.stanzas[0].lines[0].text, "Turn me up");
 	});
 });

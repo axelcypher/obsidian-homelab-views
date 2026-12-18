@@ -547,7 +547,7 @@ else if (view.startsWith("persona-")) {
 	header("Beispiel-Song", [["tags", "musik · lyrics · suno · beispiel"], ["status", "entwurf"]]);
 	const md = el(sizer, "div", "markdown-rendered");
 	el(md, "h2", { text: "Lyrics" });
-	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { reim: true, silben: true });
+	renderLyrics(el(md, "div", "block-language-lyrics"), findLyrics(note.text) ?? "", "Beispiel-Song", env, "Rin Aokaze", { gliederung: true, metatags: true, reim: true, silben: true });
 } else if (view === "song" || view === "song-open" || view === "song-side") {
 	// suno and lyrics blocks of Beispiel-Song.md, as the plugin's SongBlock renders them.
 	const note = __SONGS__.find((s) => s.path === "Beispiel-Song.md")!;

@@ -27,7 +27,7 @@ import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
 import { ALBUM_KEY, PERSONA_KEY, SONG_BLOCKS, discography, findCodeBlocks, parseAlbum, parseDiscography, parseImagePrompt, parsePersona, parseSuno, parseTracklist, sameBlock } from "./model/song";
-import { LyricsView, renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
+import { LYRICS_VIEW_OFF, LyricsView, renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
 import { SongTexts, collectReleases, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
 
 const HOVER_SOURCE = "axlc-homelab-views";
@@ -514,9 +514,9 @@ const LYRICS_VIEW_KEY = "homelab-views:lyrics-view";
 function lyricsView(): LyricsView {
 	try {
 		const v = JSON.parse(window.localStorage.getItem(LYRICS_VIEW_KEY) ?? "{}") as Partial<LyricsView>;
-		return { reim: v.reim === true, silben: v.silben === true };
+		return { gliederung: v.gliederung === true, metatags: v.metatags === true, reim: v.reim === true, silben: v.silben === true };
 	} catch {
-		return { reim: false, silben: false };
+		return { ...LYRICS_VIEW_OFF };
 	}
 }
 

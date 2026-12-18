@@ -2325,6 +2325,15 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-lyr .hv-rhyme-3 { color: var(--color-green); background: rgba(var(--color-green-rgb), 0.14); }
 .hv-lyr .hv-rhyme-4 { color: var(--color-purple); background: rgba(var(--color-purple-rgb), 0.14); }
 .hv-lyr .hv-rhyme-5 { color: var(--color-yellow); background: rgba(var(--color-yellow-rgb), 0.18); }
+/* Sections (Gliederung) and metatags, only while switched on. */
+.hv-lyr-section, .hv-lyr-tag, .hv-lyr-end { display: none; }
+.hv-lyr.show-gliederung .hv-lyr-section { display: inline-block; margin: 0 0 4px; padding: 1px 8px; border-radius: 4px; font-size: var(--font-ui-smaller); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hv-ink); background: var(--hv-tint); user-select: none; }
+.hv-lyr.show-metatags .hv-lyr-tag { display: block; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); line-height: 1.5; color: color-mix(in srgb, var(--hv-c) 75%, var(--text-muted)); }
+.hv-lyr.show-metatags .hv-lyr-end { display: block; }
+.hv-lyr.show-reim .hv-lyr-tag { padding-left: calc(1.4em + 8px); }
+.hv-lyr-itag { display: none; }
+.hv-lyr.show-metatags .hv-lyr-itag { display: inline; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); color: color-mix(in srgb, var(--hv-c) 75%, var(--text-muted)); }
+.hv-lyr.show-gliederung .hv-lyr-section + .hv-lyr-tag { margin-top: 0; }
 .hv-lyr-toggle { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--hv-border); font-size: var(--font-ui-smaller); color: var(--text-muted); cursor: pointer; user-select: none; }
 .hv-lyr-toggle:hover { color: var(--text-normal); border-color: var(--hv-border-strong); }
 .hv-lyr-toggle.is-on { color: var(--hv-ink); background: var(--hv-tint); border-color: transparent; font-weight: 600; }

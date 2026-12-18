@@ -621,11 +621,14 @@ For the song texts of the project Raptured Drum (Suno). Seven cards, one lyrics 
 - **`lyrics`** (code block): the text exactly as it goes into Suno, metatags in `[…]` included. It is
   the only copy of the text: the Suno card of the same note reads it. The card shows it open, without
   metatags (own lines and inside lines; round brackets and capitals stay, the gaps become one stanza
-  break), two columns when wide, with a copy button for the clean text. Two toggles in the head switch
-  on the rhyme scheme (a letter per line, A, B, C … per stanza, lines with the same ending share a
+  break), two columns when wide, with a copy button for the clean text. Toggles in the head: **Gliederung**
+  shows the section of each stanza (Verse 1, Pre-Chorus, Chorus, Bridge … taken from the first section
+  tag before the stanza, the part before ` - `, `:` or `,`), **Metatags** shows the tags where they
+  stand (own-line tags above the stanza, inline tags in the line, closing tags like `[End]` at the end),
+  **Reim** the rhyme scheme (a letter per line, A, B, C … per stanza, lines with the same ending share a
   coloured letter) and the syllable count per line (right). Both are estimates from the spelling
   (English rules: vowel groups, silent e, -es/-ed, common exceptions); backing vocals in round brackets
-  do not count unless the whole line is one. The choice is remembered for all lyrics cards.
+  do not count unless the whole line is one. The choices are remembered for all lyrics cards.
 
 Both blocks re-render when the note (or the linked lyrics or persona note) changes.
 
