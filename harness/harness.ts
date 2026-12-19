@@ -624,7 +624,11 @@ else if (view.startsWith("persona-")) {
 	header("Nachtfahrt", [["tags", "musik · lyrics · beispiel"], ["status", "entwurf"]]);
 	const md = el(sizer, "div", "markdown-rendered");
 	el(md, "h2", { text: "Lyrics" });
-	const text = `[Verse 1 - close, dry]
+	const text = `[Intro - rain, synth pad]
+
+[Instrumental - bass enters]
+
+[Verse 1 - close, dry]
 
 I drive until the engine's tired
 I wait until the radio dies

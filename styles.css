@@ -2378,6 +2378,10 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-lyr .hv-lyr-section.is-empty { display: none; }
 .hv-lyr.is-editable.show-gliederung .hv-lyr-section.is-empty { display: inline-block; font-weight: 500; color: var(--text-faint); background: transparent; border: 1px dashed var(--hv-border); opacity: 0; transition: opacity 0.15s; }
 .hv-lyr.is-editable.show-gliederung .hv-lyr-stanza:hover .hv-lyr-section.is-empty, .hv-lyr.is-editable.show-gliederung .hv-lyr-section.is-empty:focus { opacity: 1; }
+/* Sections without sung lines (Intro, Instrumental …): dashed, side by side with the sung section (1.30.0). */
+.hv-lyr.show-gliederung .hv-lyr-section.is-instrumental { margin-right: 6px; font-weight: 500; color: var(--text-muted); background: transparent; border: 1px dashed var(--hv-border); }
+.hv-lyr.show-gliederung .hv-lyr-end.has-sections { display: block; }
+.hv-lyr.show-gliederung:not(.show-metatags) .hv-lyr-end.has-sections .hv-lyr-tag { display: none; }
 .hv-lyr.show-gliederung .hv-lyr-section.is-manual { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hv-c) 45%, transparent); }
 .hv-lyr.show-gliederung .hv-lyr-section.is-clickable:hover { filter: brightness(1.1); }
 .hv-lyr-sugg, .hv-lyr-ann, .hv-lyr-notes, .hv-lyr-menu { display: none; }
