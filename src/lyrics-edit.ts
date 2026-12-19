@@ -336,19 +336,26 @@ export function lyricsEditor(app: App, path: string, shown: string, target: Edit
 		setStatus(id, status) {
 			void change(app, path, target, (notes) => ({ notes: updateAnnotation(notes, id, { status, datum: today() }) }));
 		},
-		section(index, current, manual) {
+		section(index, current, manual, before = [], manualBefore = false) {
 			const line = shownLines[index];
 			if (!line) return;
+			const shownBefore = before.join(", ");
 			const choices: Choice[] = [
 				{ label: "Speichern", value: "set", cta: true },
 				{ label: "Kein Teil", value: "none" },
 			];
 			if (manual) choices.push({ label: "Automatisch", value: "auto" });
-			form("Teil der Strophe", `Strophe ab „${line.text}“ (gilt für jede Strophe, die so beginnt; landet nicht in den Metatags)`, [{ key: "teil", label: "Teil", value: current ?? "", placeholder: "Verse 1, Chorus, Bridge …" }], choices, (c, v) =>
+			form("Teil der Strophe", `Strophe ab „${line.text}“ (gilt für jede Strophe, die so beginnt; landet nicht in den Metatags)`, [
+					{ key: "teil", label: "Teil", value: current ?? "", placeholder: "Verse 1, Chorus, Bridge …" },
+					{ key: "vorher", label: "Davor, ohne Gesang (mehrere mit Komma)", value: shownBefore, placeholder: "Intro, Instrumental, Interlude …" },
+				], choices, (c, v) =>
 				void change(app, path, target, (notes, lyrics) => {
 					if (!lineAt(lyrics, index)) return stale;
 					const teil = c === "auto" ? undefined : c === "none" ? "" : (v.teil ?? "").trim();
-					return { notes: setSection(notes, line.text, teil) };
+					const typed = (v.vorher ?? "").trim();
+					// Unchanged and taken from the metatags: stays automatic.
+					const vorher = !manualBefore && typed === shownBefore ? undefined : typed.split(",").map((x) => x.trim()).filter(Boolean);
+					return { notes: setSection(notes, line.text, teil, vorher) };
 				}),
 			);
 		},

@@ -72,6 +72,8 @@ export interface SectionOverride {
 	/** Only this occurrence; all occurrences of the line when missing */
 	nr?: number;
 	teil: string;
+	/** Sections without sung lines before it (Intro, Instrumental …); missing = from the metatags, [] = none */
+	vorher?: string[];
 }
 
 /** A rhyme letter set by hand for a line ("-" = does not rhyme). */
@@ -169,6 +171,9 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		const o: SectionOverride = { zeile: str(item.zeile)!.trim(), teil: (str(item.teil) ?? "").trim() };
 		const nr = pos(item.nr);
 		if (nr) o.nr = nr;
+		const vorher = item.vorher;
+		if (Array.isArray(vorher)) o.vorher = vorher.map((x) => String(x ?? "").trim()).filter(Boolean);
+		else if (typeof vorher === "string") o.vorher = vorher.split(",").map((x) => x.trim()).filter(Boolean);
 		notes.gliederung.push(o);
 	});
 	list("reime").forEach((item, i) => {
@@ -251,7 +256,8 @@ export function lyricsNotesData(n: LyricsNotes): Record<string, unknown> {
 			if (a.von) o.von = a.von;
 			return o;
 		});
-	if (n.gliederung.length) out.gliederung = n.gliederung.map((o) => (o.nr ? { zeile: o.zeile, nr: o.nr, teil: o.teil } : { zeile: o.zeile, teil: o.teil }));
+	if (n.gliederung.length)
+		out.gliederung = n.gliederung.map((o) => ({ zeile: o.zeile, ...(o.nr ? { nr: o.nr } : {}), teil: o.teil, ...(o.vorher ? { vorher: o.vorher } : {}) }));
 	if (n.reime.length) out.reime = n.reime.map((o) => (o.nr ? { zeile: o.zeile, nr: o.nr, reim: o.reim } : { zeile: o.zeile, reim: o.reim }));
 	const passage = (p: Passage) => {
 		const o: Record<string, unknown> = { zeile: p.zeile };
@@ -476,6 +482,10 @@ export interface AnnotatedLine extends LyricsLine {
 export interface AnnotatedStanza {
 	section?: string;
 	manualSection: boolean;
+	/** Sections without sung lines before this one (Intro, Instrumental …) */
+	before: string[];
+	/** `before` set by hand (vorher) */
+	manualBefore: boolean;
 	lines: AnnotatedLine[];
 }
 
@@ -506,8 +516,8 @@ export function annotateLyrics(text: string, notes: LyricsNotes = EMPTY_NOTES): 
 	const analysis = lyricsAnalysis(structure.stanzas.map((st) => st.lines.map((l) => l.text).join("\n")));
 	const rhymeOf = new Map<number, string>();
 	for (const o of notes.reime) for (const i of linesFor(lines, o.zeile, o.nr)) rhymeOf.set(i, o.reim);
-	const sectionOf = new Map<number, string>();
-	for (const o of notes.gliederung) for (const i of linesFor(lines, o.zeile, o.nr)) sectionOf.set(i, o.teil);
+	const sectionOf = new Map<number, SectionOverride>();
+	for (const o of notes.gliederung) for (const i of linesFor(lines, o.zeile, o.nr)) sectionOf.set(i, o);
 	const stressOf = new Map<number, string>();
 	const splitsOf = new Map<number, string[]>();
 	for (const o of notes.betonung)
@@ -593,10 +603,12 @@ export function annotateLyrics(text: string, notes: LyricsNotes = EMPTY_NOTES): 
 				l.meterGroup = slot.get(l.meter);
 			}
 		for (const l of out) if (l.meterGroup !== undefined) l.meterGroups = slot.size;
-		const manualSection = sectionOf.get(first);
+		const manual = sectionOf.get(first);
 		return {
-			section: manualSection !== undefined ? manualSection || undefined : st.section,
-			manualSection: manualSection !== undefined,
+			section: manual ? manual.teil || undefined : st.section,
+			manualSection: !!manual,
+			before: manual?.vorher ?? st.before ?? [],
+			manualBefore: manual?.vorher !== undefined,
 			lines: out,
 		};
 	});
@@ -686,10 +698,13 @@ export function newAnnotation(
 	return a;
 }
 
-/** Sets (or with undefined removes) the manual section of the stanza that starts with this line. */
-export function setSection(notes: LyricsNotes, zeile: string, teil: string | undefined): LyricsNotes {
+/**
+ * Sets (or with undefined removes) the manual section of the stanza that starts with this line;
+ * `vorher` are the sections without sung lines before it (undefined = from the metatags).
+ */
+export function setSection(notes: LyricsNotes, zeile: string, teil: string | undefined, vorher?: string[]): LyricsNotes {
 	const gliederung = notes.gliederung.filter((o) => o.zeile !== zeile);
-	if (teil !== undefined) gliederung.push({ zeile, teil: teil.trim() });
+	if (teil !== undefined) gliederung.push({ zeile, teil: teil.trim(), ...(vorher ? { vorher: vorher.map((x) => x.trim()).filter(Boolean) } : {}) });
 	return { ...notes, gliederung };
 }
 

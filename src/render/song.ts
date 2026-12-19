@@ -754,7 +754,8 @@ export interface LyricsEdit {
 	accept(id: string): void;
 	setStatus(id: string, status: AnnotationState): void;
 	remove(id: string): void;
-	section(index: number, current: string | undefined, manual: boolean): void;
+	/** Section of a stanza set by hand, with the sections without sung lines before it */
+	section(index: number, current: string | undefined, manual: boolean, before?: string[], manualBefore?: boolean): void;
 	rhyme(index: number, current: string, manual: boolean): void;
 	/** Put a passage into a sound group */
 	connect(index: number, start: number, end: number): void;
@@ -1239,13 +1240,19 @@ export function renderLyrics(
 		const src = lv.structure.stanzas[i];
 		const p = el(cols, "div", "hv-lyr-stanza");
 		const firstIndex = st.lines[0]?.index ?? 0;
+		// Sections without sung lines before the stanza (Intro, Instrumental …): own labels, dashed.
+		const open = () => edit?.section(firstIndex, st.section, st.manualSection, st.before, st.manualBefore);
+		for (const name of st.before) {
+			const b = el(p, "span", { cls: `hv-lyr-section is-instrumental${st.manualBefore ? " is-manual" : ""}`, text: name, title: "ohne Gesang", attr: { "aria-hidden": "true" } });
+			if (edit) clickable(b, "Teil ohne Gesang; klicken zum Ändern", open);
+		}
 		if (st.section || edit) {
 			const sec = el(p, "span", {
 				cls: `hv-lyr-section${st.section ? "" : " is-empty"}${st.manualSection ? " is-manual" : ""}`,
 				text: st.section ?? "+ Teil",
 				attr: { "aria-hidden": "true" },
 			});
-			if (edit) clickable(sec, st.manualSection ? "Von Hand gesetzt; klicken zum Ändern" : "Teil von Hand setzen (landet nicht in den Metatags)", () => edit.section(firstIndex, st.section, st.manualSection));
+			if (edit) clickable(sec, st.manualSection ? "Von Hand gesetzt; klicken zum Ändern" : "Teil von Hand setzen (landet nicht in den Metatags)", open);
 		}
 		for (const tag of src.tags) tagLine(p, tag);
 		st.lines.forEach((l, j) => {
@@ -1386,7 +1393,8 @@ export function renderLyrics(
 		for (const g of tail) ghost(p, g.text);
 	}
 	if (lv.structure.end.length) {
-		const p = el(cols, "div", "hv-lyr-stanza hv-lyr-end");
+		const p = el(cols, "div", `hv-lyr-stanza hv-lyr-end${lv.structure.after.length ? " has-sections" : ""}`);
+		for (const name of lv.structure.after) el(p, "span", { cls: "hv-lyr-section is-instrumental", text: name, title: "ohne Gesang", attr: { "aria-hidden": "true" } });
 		for (const tag of lv.structure.end) tagLine(p, tag);
 	}
 	if (!promptMode) soundLegend(body, notes, edit, lv.lines);

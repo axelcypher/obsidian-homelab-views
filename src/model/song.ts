@@ -1065,8 +1065,10 @@ export interface LyricsTextLine {
 
 /** A stanza with the metatags on their own lines before it and its section, if one is named. */
 export interface LyricsStanza {
-	/** Verse 1, Chorus, Bridge … from the first section tag before (or at the start of) the stanza */
+	/** Verse 1, Chorus, Bridge … from the last section tag before (or at the start of) the stanza */
 	section?: string;
+	/** Sections without sung lines right before it (Intro, Interlude …): the earlier section tags */
+	before?: string[];
 	/** Own-line metatags before the stanza, as written */
 	tags: string[];
 	lines: LyricsTextLine[];
@@ -1076,6 +1078,8 @@ export interface LyricsStructure {
 	stanzas: LyricsStanza[];
 	/** Own-line metatags after the last stanza ([End] …) */
 	end: string[];
+	/** Sections without sung lines after the last stanza (Outro, Fade out …; not End) */
+	after: string[];
 }
 
 const SECTION_WORD =
@@ -1121,8 +1125,10 @@ export function lyricsStructure(text: string, starts?: Set<string>): LyricsStruc
 			if (cur) stanzas.push(cur);
 			const next: LyricsStanza = { tags: gapTags, lines: [] };
 			const lead = /^\s*(\[[^\]\n]*\])/.exec(raw);
-			const named = [...gapTags, ...(lead ? [lead[1]] : [])].map(sectionName).find(Boolean);
-			if (named) next.section = named;
+			// Several section tags before a stanza: the last one is its section, the others have no sung lines (Intro → Verse 1).
+			const named = [...gapTags, ...(lead ? [lead[1]] : [])].map(sectionName).filter((n): n is string => !!n);
+			if (named.length) next.section = named[named.length - 1];
+			if (named.length > 1) next.before = named.slice(0, -1);
 			cur = next;
 		}
 		cur.lines.push(line);
@@ -1131,7 +1137,8 @@ export function lyricsStructure(text: string, starts?: Set<string>): LyricsStruc
 		gapSection = false;
 	});
 	if (cur) stanzas.push(cur);
-	return { stanzas, end: gapTags };
+	const after = gapTags.map(sectionName).filter((n): n is string => !!n && !/^end$/i.test(n));
+	return { stanzas, end: gapTags, after };
 }
 
 /** The lyrics as Suno gets them: line breaks normalised, outer blank lines removed. */

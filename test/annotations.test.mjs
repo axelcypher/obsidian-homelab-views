@@ -9,6 +9,7 @@ import {
 	newAnnotation,
 	acceptSuggestion,
 	setSection,
+	EMPTY_NOTES,
 	setRhyme,
 	setCodeBlock,
 	codeBlockRanges,
@@ -98,8 +99,33 @@ test("annotations: view model with overrides and marks", () => {
 	assert.deepEqual(v.stanzas[0].lines[2].marks.map((m) => [m.id, m.start, m.end]), [["a1", 21, 26]]);
 	assert.equal(v.stanzas[0].lines[0].marks.length, 0);
 	assert.deepEqual(v.orphans, ["a2"]);
-	// Without overrides the section comes from the metatags.
-	assert.equal(annotateLyrics(LYRICS).stanzas[0].section, "Intro");
+	// Without overrides the section comes from the metatags: the last section tag, earlier ones have no sung lines.
+	const auto = annotateLyrics(LYRICS).stanzas[0];
+	assert.equal(auto.section, "Verse 1");
+	assert.deepEqual(auto.before, ["Intro"]);
+	assert.equal(auto.manualBefore, false);
+	// A section set by hand keeps the instrumental part from the metatags.
+	assert.deepEqual(v.stanzas[0].before, ["Intro"]);
+});
+
+test("annotations: sections without sung lines (vorher, 1.30.0)", () => {
+	const text = "[Intro]\n\n[Instrumental break - guitars]\n\n[Verse 1]\nLine one\nLine two\n\n[Chorus]\nHold on\n\n[Outro - fade]\n[End]";
+	const s = annotateLyrics(text);
+	assert.deepEqual(s.stanzas[0].before, ["Intro", "Instrumental break"]);
+	assert.equal(s.stanzas[0].section, "Verse 1");
+	assert.deepEqual(s.stanzas[1].before, []);
+	assert.deepEqual(s.structure.after, ["Outro"]);
+	// By hand: as list or as text with commas; [] = none.
+	const notes = parseLyricsNotes({ gliederung: [{ zeile: "Line one", teil: "Strophe", vorher: "Intro, Solo" }, { zeile: "Hold on", teil: "Chorus", vorher: [] }] }).notes;
+	const m = annotateLyrics(text, notes);
+	assert.deepEqual(m.stanzas[0].before, ["Intro", "Solo"]);
+	assert.equal(m.stanzas[0].manualBefore, true);
+	assert.deepEqual(m.stanzas[1].before, []);
+	assert.equal(m.stanzas[1].manualBefore, true);
+	// Round trip through setSection and the data part.
+	const set = setSection(EMPTY_NOTES, "Line one", "Verse 1", ["Intro", "Bass solo"]);
+	assert.deepEqual(set.gliederung, [{ zeile: "Line one", teil: "Verse 1", vorher: ["Intro", "Bass solo"] }]);
+	assert.deepEqual(setSection(EMPTY_NOTES, "Line one", "Verse 1").gliederung, [{ zeile: "Line one", teil: "Verse 1" }]);
 });
 
 test("annotations: new annotation from a selection", () => {
