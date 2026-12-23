@@ -47,3 +47,11 @@ test("songkarte: version files and revision list", () => {
 		],
 	);
 });
+
+test("songcard: free fields keep wiki links, also unquoted and in lists (1.30.1)", async () => {
+	const { parseSongCard, freeText } = await import("../build/test/core.mjs");
+	assert.equal(freeText([["_Analyse LIGHTSICK|Analyse"]]), "[[_Analyse LIGHTSICK|Analyse]]");
+	assert.equal(freeText(["[[A]]", "[[B]]"]), "[[A]] · [[B]]");
+	const { card } = parseSongCard({ vorgänger: "[[Pfad/X (v2)|X v2]]", analyse: [["Y"]] });
+	assert.deepEqual(card.zeilen, [["Vorgänger", "[[Pfad/X (v2)|X v2]]"], ["Analyse", "[[Y]]"]]);
+});

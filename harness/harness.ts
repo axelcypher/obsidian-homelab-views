@@ -494,6 +494,9 @@ beschreibung: |-
 tempo: 78 BPM
 tonart: d-Moll
 dauer: "3:42"
+vorgänger: "[[Beispiel-Song (v2)|Fassung v2]]"
+analyse: [[Nirgendwo]]
+quelle: Skizze aus https://example.org/notiz, Album [[Beispiel-Album|STATIC BLOOM]]
 verbindungen:
   - song: "[[Between Stations]]"
     art: Übergang

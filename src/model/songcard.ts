@@ -4,7 +4,7 @@
  * free ones: every other key becomes a row, `abschnitte` free text sections.
  */
 import { Checker, Issue, Raw, isObject, show } from "./check";
-import { PersonaLine, wikiValue } from "./song";
+import { PersonaLine, freeText, wikiValue } from "./song";
 
 export const SONG_KEY = "songkarte";
 
@@ -57,20 +57,6 @@ function label(key: string): string {
 }
 
 /** A value of a free row: text, a list (joined with ·) or a small map (key: value, …). */
-function freeText(v: unknown): string | undefined {
-	const s = scalar(v);
-	if (s !== undefined) return s;
-	if (Array.isArray(v)) return v.map(freeText).filter(Boolean).join(" · ") || undefined;
-	if (isObject(v))
-		return (
-			Object.entries(v)
-				.map(([k, x]) => (freeText(x) ? `${k}: ${freeText(x)}` : undefined))
-				.filter(Boolean)
-				.join(" · ") || undefined
-		);
-	return undefined;
-}
-
 function textList(c: Checker, key: string, v: unknown): string[] {
 	if (v === undefined || v === null) return [];
 	const s = scalar(v);

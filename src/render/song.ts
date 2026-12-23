@@ -20,6 +20,7 @@ import {
 	showDate,
 	sunoLimits,
 	syllableText,
+	wikiValue,
 } from "../model/song";
 import {
 	AnnotatedLyrics,
@@ -119,8 +120,8 @@ function personaHead(parent: HTMLElement, p: Persona): void {
 
 function personaFields(parent: HTMLElement, p: Persona, env: RenderEnv): void {
 	const rows: [string, (dd: HTMLElement) => void][] = [];
-	for (const [label, value] of p.lines) rows.push([label, (dd) => txt(dd, value)]);
-	for (const [label, value] of p.stimme) rows.push([label.charAt(0).toUpperCase() + label.slice(1), (dd) => txt(dd, value)]);
+	for (const [label, value] of p.lines) rows.push([label, (dd) => richText(dd, value, env)]);
+	for (const [label, value] of p.stimme) rows.push([label.charAt(0).toUpperCase() + label.slice(1), (dd) => richText(dd, value, env)]);
 	if (p.farben.length)
 		rows.push([
 			"Farben",
@@ -145,7 +146,7 @@ function personaFields(parent: HTMLElement, p: Persona, env: RenderEnv): void {
 			},
 		]);
 	}
-	for (const [label, value] of p.weitere) rows.push([label, (dd) => txt(dd, value)]);
+	for (const [label, value] of p.weitere) rows.push([label, (dd) => richText(dd, value, env)]);
 	if (!rows.length) return;
 	const dl = el(parent, "dl", "hv-pe-fields");
 	for (const [label, fill] of rows) {
@@ -220,6 +221,28 @@ function swatches(parent: HTMLElement, farben: PersonaColor[]): void {
 }
 
 /** `https://…` as a link, anything else as text. */
+/**
+ * Text of a free field with its links: wiki links ([[Ziel|Alias]], also with a path) open the note,
+ * URLs open in the browser; the rest stays text (Tobias 23.12.: extra fields showed raw [[…]]).
+ */
+function richText(parent: HTMLElement, value: string, env: RenderEnv): void {
+	const parts = value.split(/(!?\[\[[^\]\n]+\]\]|https?:\/\/[^\s<>"]+)/g);
+	for (const part of parts) {
+		if (!part) continue;
+		if (/^!?\[\[/.test(part)) {
+			const w = wikiValue(part);
+			const target = w.link ? env.resolveName?.(w.link) : undefined;
+			if (target) env.link(parent, target, w.text);
+			else el(parent, "span", { cls: "hv-song-link-title is-missing", text: w.text, title: "Notiz nicht gefunden" });
+		} else if (/^https?:\/\//.test(part)) {
+			// Punctuation right after a URL belongs to the sentence (…/notiz, Album).
+			const tail = /[.,;:!?)]+$/.exec(part)?.[0] ?? "";
+			urlOrText(parent, part.slice(0, part.length - tail.length));
+			if (tail) txt(parent, tail);
+		} else txt(parent, part);
+	}
+}
+
 function urlOrText(parent: HTMLElement, value: string): void {
 	if (/^https?:\/\/\S+$/.test(value)) {
 		let host = value;
@@ -296,8 +319,8 @@ export function renderAlbum(
 			]);
 		if (a.erschienen) rows.push(["Erschienen", (dd) => txt(dd, showDate(a.erschienen!))]);
 		if (a.farben.length) rows.push(["Farben", (dd) => swatches(dd, a.farben)]);
-		for (const [label, value] of a.links) rows.push([label, (dd) => urlOrText(dd, value)]);
-		for (const [label, value] of a.weitere) rows.push([label, (dd) => txt(dd, value)]);
+		for (const [label, value] of a.links) rows.push([label, (dd) => richText(dd, value, env)]);
+		for (const [label, value] of a.weitere) rows.push([label, (dd) => richText(dd, value, env)]);
 		if (rows.length) {
 			const dl = el(main, "dl", "hv-pe-fields");
 			for (const [label, f] of rows) {
@@ -382,7 +405,7 @@ export function renderSongCard(parent: HTMLElement, card: SongCard, issues: Issu
 				},
 			]);
 		else if (ctx.track) rows.push(["Track", (dd) => txt(dd, ctx.track!)]);
-		for (const [label, value] of card.zeilen) rows.push([label, (dd) => urlOrText(dd, value)]);
+		for (const [label, value] of card.zeilen) rows.push([label, (dd) => richText(dd, value, env)]);
 		if (rows.length) {
 			const dl = el(main, "dl", "hv-pe-fields");
 			for (const [label, f] of rows) {
@@ -390,7 +413,7 @@ export function renderSongCard(parent: HTMLElement, card: SongCard, issues: Issu
 				f(el(dl, "dd"));
 			}
 		}
-		if (card.beschreibung) el(main, "div", { cls: "hv-song-desc", text: card.beschreibung });
+		if (card.beschreibung) richText(el(main, "div", "hv-song-desc"), card.beschreibung, env);
 		if (ctx.out.length || ctx.in.length) {
 			const s = sec(main, "Verbindungen", ctx.out.length + ctx.in.length);
 			const ul = el(s, "ul", "hv-song-links");
@@ -409,27 +432,38 @@ export function renderSongCard(parent: HTMLElement, card: SongCard, issues: Issu
 			for (const i of ctx.in) item("in", i.title, i.from, i.art, i.notiz);
 		}
 		if (ctx.revisions.length) {
+			// All versions side by side in one wrapping row (current one highlighted, older ones as links);
+			// only versions with a date or a note get a line of their own below (Tobias 23.12.).
 			const s = sec(main, "Revisionen", ctx.revisions.length);
-			const ol = el(s, "ol", "hv-song-revs");
+			const row = el(s, "div", "hv-song-revs-row");
 			for (const r of ctx.revisions) {
-				const li = el(ol, "li", `hv-song-rev${r.aktuell ? " is-current" : ""}`);
-				const v = el(li, "span", "hv-song-rev-v");
-				if (r.target && !r.aktuell) env.link(v, r.target, r.version);
-				else txt(v, r.version);
-				const t = el(li, "div", "hv-song-rev-text");
-				const meta = [r.aktuell ? "aktuell" : "", r.datum ? showDate(r.datum) : ""].filter(Boolean).join(" · ");
-				if (meta) el(t, "span", { cls: "hv-song-rev-meta", text: meta });
-				if (r.notiz) el(t, "div", { cls: "hv-song-rev-note", text: r.notiz });
+				const chip = el(row, "span", `hv-song-rev-chip${r.aktuell ? " is-current" : ""}`);
+				if (r.target && !r.aktuell) env.link(chip, r.target, r.version);
+				else txt(chip, r.version);
+				if (r.aktuell) el(chip, "span", { cls: "hv-song-rev-meta", text: " aktuell" });
+				const hint = [r.datum ? showDate(r.datum) : "", r.notiz ?? ""].filter(Boolean).join(" · ");
+				if (hint) chip.title = hint;
+			}
+			const told = ctx.revisions.filter((r) => r.notiz || r.datum);
+			if (told.length) {
+				const ol = el(s, "ol", "hv-song-revs");
+				for (const r of told) {
+					const li = el(ol, "li", `hv-song-rev${r.aktuell ? " is-current" : ""}`);
+					el(li, "span", { cls: "hv-song-rev-v", text: r.version });
+					const t = el(li, "div", "hv-song-rev-text");
+					if (r.datum) el(t, "span", { cls: "hv-song-rev-meta", text: showDate(r.datum) });
+					if (r.notiz) el(t, "div", { cls: "hv-song-rev-note", text: r.notiz });
+				}
 			}
 		}
 		if (card.notizen.length) {
 			const s = sec(main, "Notizen");
 			const ul = el(s, "ul", "hv-song-notes");
-			for (const n of card.notizen) el(ul, "li", { text: n });
+			for (const n of card.notizen) richText(el(ul, "li"), n, env);
 		}
 		for (const [title, value] of card.abschnitte) {
 			const s = sec(main, title);
-			el(s, "div", { cls: "hv-song-desc", text: value });
+			richText(el(s, "div", "hv-song-desc"), value, env);
 		}
 		issuesView(main, issues, "songkarte", env);
 	};
@@ -539,7 +573,8 @@ export function renderTracklist(
 		else el(song, "span", { cls: row.link ? "hv-trk-missing" : "", text: row.title, title: row.link ? `Notiz nicht gefunden: ${row.link}` : "" });
 		for (const col of list.spalten) {
 			const v = row.cells[col];
-			el(tr, "td", { cls: v ? "" : "is-empty", text: v ?? "", attr: { "data-label": col } });
+			const td = el(tr, "td", { cls: v ? "" : "is-empty", attr: { "data-label": col } });
+			if (v) richText(td, v, env);
 		}
 	}
 	if (issues.length) issuesView(el(card, "div", "hv-sg-sec"), issues, "", env);

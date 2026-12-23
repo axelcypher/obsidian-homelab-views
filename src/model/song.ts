@@ -81,12 +81,38 @@ export function wikiValue(v: string): { text: string; link?: string } {
 	return { text: (alias ?? link).trim(), link };
 }
 
+/**
+ * Value of a free field as text, whatever YAML made of it: lists joined with „ · “, maps as
+ * „Schlüssel: Wert“; an unquoted wiki link (YAML reads [[Ziel]] as a nested list) becomes [[Ziel]] again.
+ * The cards show it with clickable wiki links and URLs (richText), so new fields need no plugin change.
+ */
+export function freeText(v: unknown): string | undefined {
+	if (v === null || v === undefined) return undefined;
+	if (typeof v === "string") return v.trim() || undefined;
+	if (typeof v === "number" || typeof v === "boolean") return String(v);
+	const d = dateText(v);
+	if (d) return d;
+	if (Array.isArray(v)) {
+		if (v.length === 1 && Array.isArray(v[0]) && v[0].length === 1 && typeof v[0][0] === "string") return `[[${v[0][0].trim()}]]`;
+		return v.map(freeText).filter(Boolean).join(" · ") || undefined;
+	}
+	if (isObject(v))
+		return (
+			Object.entries(v)
+				.map(([k, x]) => (freeText(x) ? `${k}: ${freeText(x)}` : undefined))
+				.filter(Boolean)
+				.join(" · ") || undefined
+		);
+	return undefined;
+}
+
 /** A map of label → text (also a list of one-key maps) as profile lines. */
 function lineMap(c: Checker, key: string, v: unknown): PersonaLine[] {
 	const out: PersonaLine[] = [];
 	const add = (k: string, val: unknown, field: string) => {
 		if (val === null || val === undefined || val === "") return;
-		if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") out.push([k, String(val).trim()]);
+		const t = freeText(val);
+		if (t) out.push([k, t]);
 		else c.wrongType(field, "Text", val);
 	};
 	if (isObject(v)) for (const [k, val] of Object.entries(v)) add(k, val, `${key}.${k}`);
@@ -464,6 +490,7 @@ function cellText(v: unknown): string | undefined {
 	if (typeof v === "number" || typeof v === "boolean") return String(v);
 	const d = dateText(v);
 	if (d) return d;
+	if (Array.isArray(v) && v.length === 1 && Array.isArray(v[0]) && v[0].length === 1 && typeof v[0][0] === "string") return `[[${v[0][0].trim()}]]`;
 	if (Array.isArray(v)) return v.map((x) => cellText(x)).filter(Boolean).join(", ") || undefined;
 	return undefined;
 }
