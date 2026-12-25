@@ -243,6 +243,15 @@ function richText(parent: HTMLElement, value: string, env: RenderEnv): void {
 	}
 }
 
+/** Free fields as chips (Suno, Bild-Prompt): label, then the value with clickable links. */
+function freeKnobs(row: HTMLElement, free: [string, string][], env: RenderEnv): void {
+	for (const [k, v] of free) {
+		const chip = el(row, "span", "hv-sg-knob is-free");
+		txt(chip, `${k} `);
+		richText(el(chip, "b"), v, env);
+	}
+}
+
 function urlOrText(parent: HTMLElement, value: string): void {
 	if (/^https?:\/\/\S+$/.test(value)) {
 		let host = value;
@@ -666,9 +675,10 @@ export function renderSuno(
 	if (block.styleInfluence !== undefined) knobs.push(["Style Influence", `${block.styleInfluence} %`]);
 	if (block.audioInfluence !== undefined) knobs.push(["Audio Influence", `${block.audioInfluence} %`]);
 	if (block.title) knobs.push(["Title", block.title]);
-	if (block.voiceId) knobs.push(["Voice", block.voiceId]);
+	if (block.voiceId) knobs.push(["Voice-ID", block.voiceId]);
 	if (block.takeId) knobs.push(["Take", block.takeId]);
-	if (knobs.length || block.referenz) {
+	const free = block.weitere ?? [];
+	if (knobs.length || block.referenz || free.length) {
 		const row = el(card, "div", "hv-sg-knobs");
 		for (const [k, v] of knobs) {
 			const chip = el(row, "span", "hv-sg-knob");
@@ -688,6 +698,7 @@ export function renderSuno(
 			} else if (referenz?.target) env.link(chip, referenz.target, name);
 			else el(chip, "b", { text: name });
 		}
+		freeKnobs(row, free, env);
 	}
 	if (issues.length) issuesView(el(card, "div", "hv-sg-sec"), issues, "", env);
 
@@ -1573,13 +1584,15 @@ export function renderImagePrompt(
 	if (block.format) knobs.push(["Format", block.format]);
 	if (block.werkzeug) knobs.push(["Werkzeug", block.werkzeug]);
 	if (block.status) knobs.push(["Status", block.status]);
-	if (knobs.length) {
+	const free = block.weitere ?? [];
+	if (knobs.length || free.length) {
 		const row = el(card, "div", "hv-sg-knobs");
 		for (const [k, v] of knobs) {
 			const chip = el(row, "span", "hv-sg-knob");
 			txt(chip, `${k} `);
 			el(chip, "b", { text: v });
 		}
+		freeKnobs(row, free, env);
 	}
 	if (images.length) {
 		const sec = el(card, "div", "hv-sg-sec");

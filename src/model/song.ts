@@ -106,6 +106,27 @@ export function freeText(v: unknown): string | undefined {
 	return undefined;
 }
 
+/** Label of a free field: first letter upper case, _ and - as spaces (takes-b → „Takes b“). */
+export function freeLabel(key: string): string {
+	const k = key.replace(/[_-]+/g, " ").trim();
+	return k.charAt(0).toUpperCase() + k.slice(1);
+}
+
+/**
+ * Keys a card does not know become free rows (label, value) instead of errors (Tobias 25.12.:
+ * „die Suno-Card unterstützt noch keine freien Felder“), so new fields need no plugin change.
+ */
+export function freeFields(raw: Raw, known: Iterable<string>): PersonaLine[] {
+	const set = new Set(known);
+	const out: PersonaLine[] = [];
+	for (const [k, v] of Object.entries(raw)) {
+		if (set.has(k)) continue;
+		const t = freeText(v);
+		if (t) out.push([freeLabel(k), t]);
+	}
+	return out;
+}
+
 /** A map of label → text (also a list of one-key maps) as profile lines. */
 function lineMap(c: Checker, key: string, v: unknown): PersonaLine[] {
 	const out: PersonaLine[] = [];
@@ -155,7 +176,6 @@ export function parsePersona(raw: unknown): ParsedPersona {
 		c.wrongType("", "ein Objekt mit name, bild, konzept …", raw);
 		return { issues };
 	}
-	c.unknownKeys(raw, PERSONA_FIELDS);
 	const name = text(c, raw, "name", true);
 	const lines: PersonaLine[] = [];
 	for (const [key, label] of LINE_FIELDS) {
@@ -187,7 +207,7 @@ export function parsePersona(raw: unknown): ParsedPersona {
 		album: album ? wikiValue(album) : undefined,
 		sunoStyle: text(c, raw, "suno-style"),
 		status: text(c, raw, "status"),
-		weitere: lineMap(c, "weitere", raw.weitere),
+		weitere: [...lineMap(c, "weitere", raw.weitere), ...freeFields(raw, PERSONA_FIELDS)],
 	};
 	return { persona, issues };
 }
@@ -275,7 +295,6 @@ export function parseAlbum(raw: unknown): ParsedAlbum {
 		c.wrongType("", "ein Objekt mit titel, interpret, cover …", raw);
 		return { issues };
 	}
-	c.unknownKeys(raw, ALBUM_FIELDS);
 	const titel = text(c, raw, "titel", true);
 	const cover = text(c, raw, "cover");
 	const interpret = text(c, raw, "interpret");
@@ -295,7 +314,7 @@ export function parseAlbum(raw: unknown): ParsedAlbum {
 		farben: colors(c, raw.farben),
 		zitat: text(c, raw, "zitat"),
 		links: lineMap(c, "links", raw.links),
-		weitere: lineMap(c, "weitere", raw.weitere),
+		weitere: [...lineMap(c, "weitere", raw.weitere), ...freeFields(raw, ALBUM_FIELDS)],
 	};
 	return { album, issues };
 }
@@ -586,6 +605,8 @@ export interface ImagePrompt {
 	/** Link targets of generated images */
 	bilder: string[];
 	status?: string;
+	/** Fields the card does not know, as free rows */
+	weitere?: PersonaLine[];
 }
 
 export interface ParsedImagePrompt {
@@ -607,7 +628,6 @@ export function parseImagePrompt(parsed: unknown, source: string): ParsedImagePr
 		if (!prompt) c.error("prompt", "fehlt: Prompt-Text oder YAML mit prompt");
 		return { block: { prompt, bilder: [] }, issues };
 	}
-	c.unknownKeys(parsed, IMAGE_FIELDS);
 	const link = (v: string | undefined) => (v ? wikiValue(v).link ?? v : undefined);
 	const bilder: string[] = [];
 	const b = parsed.bilder;
@@ -628,6 +648,7 @@ export function parseImagePrompt(parsed: unknown, source: string): ParsedImagePr
 			persona: link(text(c, parsed, "persona")),
 			bilder,
 			status: text(c, parsed, "status"),
+			weitere: freeFields(parsed, IMAGE_FIELDS),
 		},
 		issues,
 	};
@@ -657,6 +678,8 @@ export interface SunoBlock {
 	takeId?: string;
 	/** Reference track: wiki link or URL */
 	referenz?: string;
+	/** Fields the card does not know, as free rows (voice, takes-b …) */
+	weitere?: PersonaLine[];
 }
 
 export const TEXT_STAND = ["generiert", "überarbeitet", "unklar"];
@@ -695,7 +718,6 @@ export function parseSuno(raw: unknown): ParsedSuno {
 		c.wrongType("", "YAML mit style, exclude …", raw);
 		return { block, issues };
 	}
-	c.unknownKeys(raw, SUNO_FIELDS);
 	block.style = text(c, raw, "style", true);
 	block.exclude = text(c, raw, "exclude");
 	block.model = text(c, raw, "model");
@@ -724,6 +746,8 @@ export function parseSuno(raw: unknown): ParsedSuno {
 	if (take) block.takeId = take;
 	const ref = text(c, raw, "referenz");
 	if (ref) block.referenz = ref;
+	const free = freeFields(raw, SUNO_FIELDS);
+	if (free.length) block.weitere = free;
 	return { block, issues };
 }
 
