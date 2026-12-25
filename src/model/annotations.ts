@@ -4,7 +4,7 @@
  * in an `annotationen` code block of the song note, never as metatags, and are anchored by
  * the line text (plus which occurrence of it) and an excerpt of the line.
  */
-import { Issue, isObject } from "./check";
+import { Issue, Raw, isObject } from "./check";
 import { LYRIC_WORD, LineSyllable, LyricsLine, LyricsStructure, lineStress, lyricsAnalysis, lyricsStructure, rhymeBase, splitKey, stressPattern, syllableParts } from "./song";
 
 export const ANNOTATION_KINDS = ["kommentar", "vorschlag", "stilmittel"] as const;
@@ -12,7 +12,12 @@ export type AnnotationKind = (typeof ANNOTATION_KINDS)[number];
 export const ANNOTATION_STATES = ["offen", "übernommen", "erledigt", "verworfen"] as const;
 export type AnnotationState = (typeof ANNOTATION_STATES)[number];
 
-export interface Annotation {
+/** Fields of an entry the card does not know; they are written back as they were. */
+interface Kept {
+	rest?: Raw;
+}
+
+export interface Annotation extends Kept {
 	id: string;
 	/** The sung line as the lyrics card shows it (without metatags) */
 	zeile: string;
@@ -37,7 +42,7 @@ export interface Annotation {
 }
 
 /** A passage of a line: line text (and occurrence) plus the words. */
-export interface Passage {
+export interface Passage extends Kept {
 	zeile: string;
 	nr?: number;
 	stelle: string;
@@ -45,7 +50,7 @@ export interface Passage {
 }
 
 /** Words that belong together by sound (inner rhyme, assonance, alliteration …). */
-export interface SoundGroup {
+export interface SoundGroup extends Kept {
 	id: string;
 	/** Reim, Binnenreim, Assonanz, Alliteration, Lautwiederholung … */
 	art: string;
@@ -53,10 +58,12 @@ export interface SoundGroup {
 	laut?: string;
 	von?: string;
 	stellen: Passage[];
+	/** Passages that cannot be read, written back as they were */
+	unread?: unknown[];
 }
 
 /** Stressed syllables of a line set by hand: x unstressed, / stressed, one per syllable. */
-export interface StressOverride {
+export interface StressOverride extends Kept {
 	zeile: string;
 	nr?: number;
 	/** x and / per syllable; missing = the guess (with `silben`) */
@@ -67,7 +74,7 @@ export interface StressOverride {
 }
 
 /** A section name set by hand for the stanza that starts with `zeile` ("" = no section). */
-export interface SectionOverride {
+export interface SectionOverride extends Kept {
 	zeile: string;
 	/** Only this occurrence; all occurrences of the line when missing */
 	nr?: number;
@@ -77,7 +84,7 @@ export interface SectionOverride {
 }
 
 /** A rhyme letter set by hand for a line ("-" = does not rhyme). */
-export interface RhymeOverride {
+export interface RhymeOverride extends Kept {
 	zeile: string;
 	nr?: number;
 	reim: string;
@@ -89,6 +96,8 @@ export interface LyricsNotes {
 	reime: RhymeOverride[];
 	klang: SoundGroup[];
 	betonung: StressOverride[];
+	/** What cannot be read (the issues name it), by key: entries of a list, or the whole value. Written back as it was. */
+	unread?: Raw;
 }
 
 export const EMPTY_NOTES: LyricsNotes = { anmerkungen: [], gliederung: [], reime: [], klang: [], betonung: [] };
@@ -111,6 +120,11 @@ const pos = (v: unknown): number | undefined => {
 	return Number.isInteger(n) && n >= 1 ? n : undefined;
 };
 
+const others = (item: Raw, ...known: string[]): Kept => {
+	const rest = Object.fromEntries(Object.entries(item).filter(([k]) => !known.includes(k)));
+	return Object.keys(rest).length ? { rest } : {};
+};
+
 /** Reads the `annotationen` block (already parsed YAML); unknown values become warnings. */
 export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Issue[] } {
 	const issues: Issue[] = [];
@@ -125,13 +139,18 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		if (v === null || v === undefined) return [];
 		if (Array.isArray(v)) return v;
 		issues.push({ field: `annotationen.${key}`, message: `${key} muss eine Liste sein.`, severity: "error" });
+		notes.unread = { ...notes.unread, [key]: v };
 		return [];
+	};
+	const unread = (key: string, item: unknown) => {
+		notes.unread = { ...notes.unread, [key]: [...((notes.unread?.[key] as unknown[]) ?? []), item] };
 	};
 	const used = new Set<string>();
 	list("anmerkungen").forEach((item, i) => {
 		const field = `annotationen.anmerkungen[${i}]`;
 		if (!isObject(item) || !str(item.zeile)?.trim()) {
 			issues.push({ field, message: "Eine Anmerkung braucht mindestens zeile.", severity: "warning" });
+			unread("anmerkungen", item);
 			return;
 		}
 		let art = (str(item.art) ?? "kommentar").trim().toLowerCase() as AnnotationKind;
@@ -147,7 +166,7 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		let id = str(item.id)?.trim() || "";
 		if (!id || used.has(id)) id = nextId({ ...EMPTY_NOTES, anmerkungen: notes.anmerkungen }, used);
 		used.add(id);
-		const a: Annotation = { id, zeile: str(item.zeile)!.trim(), art, status };
+		const a: Annotation = { id, zeile: str(item.zeile)!.trim(), art, status, ...others(item, "id", "zeile", "nr", "stelle", "treffer", "bis", "art", "typ", "notiz", "ersatz", "status", "datum", "von") };
 		const nr = pos(item.nr);
 		if (nr && nr > 1) a.nr = nr;
 		const stelle = str(item.stelle);
@@ -166,9 +185,10 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 	list("gliederung").forEach((item, i) => {
 		if (!isObject(item) || !str(item.zeile)?.trim()) {
 			issues.push({ field: `annotationen.gliederung[${i}]`, message: "Ein Eintrag braucht zeile und teil.", severity: "warning" });
+			unread("gliederung", item);
 			return;
 		}
-		const o: SectionOverride = { zeile: str(item.zeile)!.trim(), teil: (str(item.teil) ?? "").trim() };
+		const o: SectionOverride = { zeile: str(item.zeile)!.trim(), teil: (str(item.teil) ?? "").trim(), ...others(item, "zeile", "nr", "teil", "vorher") };
 		const nr = pos(item.nr);
 		if (nr) o.nr = nr;
 		const vorher = item.vorher;
@@ -180,9 +200,10 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		const reim = isObject(item) ? rhymeLetter(str(item.reim) ?? "") : "";
 		if (!isObject(item) || !str(item.zeile)?.trim() || !/^([A-Z]′?|-)$/.test(reim)) {
 			issues.push({ field: `annotationen.reime[${i}]`, message: "Ein Eintrag braucht zeile und reim (ein Buchstabe, A′ für unrein, oder -).", severity: "warning" });
+			unread("reime", item);
 			return;
 		}
-		const o: RhymeOverride = { zeile: str(item.zeile)!.trim(), reim };
+		const o: RhymeOverride = { zeile: str(item.zeile)!.trim(), reim, ...others(item, "zeile", "nr", "reim") };
 		const nr = pos(item.nr);
 		if (nr) o.nr = nr;
 		notes.reime.push(o);
@@ -191,9 +212,10 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		const field = `annotationen.klang[${i}]`;
 		if (!isObject(item) || !Array.isArray(item.stellen)) {
 			issues.push({ field, message: "Eine Klanggruppe braucht art und stellen (Liste mit zeile und stelle).", severity: "warning" });
+			unread("klang", item);
 			return;
 		}
-		const g: SoundGroup = { id: str(item.id)?.trim() || `k${i + 1}`, art: (str(item.art) ?? "Klang").trim(), stellen: [] };
+		const g: SoundGroup = { id: str(item.id)?.trim() || `k${i + 1}`, art: (str(item.art) ?? "Klang").trim(), stellen: [], ...others(item, "id", "art", "laut", "von", "stellen") };
 		const laut = str(item.laut)?.trim();
 		if (laut) g.laut = laut;
 		const von = str(item.von)?.trim();
@@ -201,9 +223,10 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		item.stellen.forEach((st: unknown, j: number) => {
 			if (!isObject(st) || !str(st.zeile)?.trim() || !str(st.stelle)) {
 				issues.push({ field: `${field}.stellen[${j}]`, message: "Eine Stelle braucht zeile und stelle.", severity: "warning" });
+				g.unread = [...(g.unread ?? []), st];
 				return;
 			}
-			const p: Passage = { zeile: str(st.zeile)!.trim(), stelle: str(st.stelle)! };
+			const p: Passage = { zeile: str(st.zeile)!.trim(), stelle: str(st.stelle)!, ...others(st, "zeile", "nr", "stelle", "treffer") };
 			const nr = pos(st.nr);
 			if (nr && nr > 1) p.nr = nr;
 			const t = pos(st.treffer);
@@ -220,9 +243,10 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 			.filter(Boolean);
 		if (!isObject(item) || !str(item.zeile)?.trim() || (!silben.length && !/^[x\/]+$/i.test(muster)) || (muster && !/^[x\/]+$/i.test(muster))) {
 			issues.push({ field: `annotationen.betonung[${i}]`, message: "Ein Eintrag braucht zeile und muster (x unbetont, / betont, je Silbe) oder silben (Wörter mit | zwischen den Silben, z. B. T|V).", severity: "warning" });
+			unread("betonung", item);
 			return;
 		}
-		const o: StressOverride = { zeile: str(item.zeile)!.trim() };
+		const o: StressOverride = { zeile: str(item.zeile)!.trim(), ...others(item, "zeile", "nr", "muster", "silben", "von") };
 		if (muster) o.muster = muster.toLowerCase();
 		if (silben.length) o.silben = silben;
 		const nr = pos(item.nr);
@@ -232,8 +256,10 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		notes.betonung.push(o);
 	});
 	for (const k of Object.keys(raw))
-		if (!["anmerkungen", "gliederung", "reime", "klang", "betonung"].includes(k))
+		if (!["anmerkungen", "gliederung", "reime", "klang", "betonung"].includes(k)) {
 			issues.push({ field: `annotationen.${k}`, message: `Unbekannter Schlüssel ${k}.`, severity: "warning" });
+			notes.unread = { ...notes.unread, [k]: raw[k] };
+		}
 	return { notes, issues };
 }
 
@@ -254,25 +280,25 @@ export function lyricsNotesData(n: LyricsNotes): Record<string, unknown> {
 			if (a.art !== "stilmittel") o.status = a.status;
 			if (a.datum) o.datum = a.datum;
 			if (a.von) o.von = a.von;
-			return o;
+			return { ...o, ...a.rest };
 		});
 	if (n.gliederung.length)
-		out.gliederung = n.gliederung.map((o) => ({ zeile: o.zeile, ...(o.nr ? { nr: o.nr } : {}), teil: o.teil, ...(o.vorher ? { vorher: o.vorher } : {}) }));
-	if (n.reime.length) out.reime = n.reime.map((o) => (o.nr ? { zeile: o.zeile, nr: o.nr, reim: o.reim } : { zeile: o.zeile, reim: o.reim }));
+		out.gliederung = n.gliederung.map((o) => ({ zeile: o.zeile, ...(o.nr ? { nr: o.nr } : {}), teil: o.teil, ...(o.vorher ? { vorher: o.vorher } : {}), ...o.rest }));
+	if (n.reime.length) out.reime = n.reime.map((o) => ({ zeile: o.zeile, ...(o.nr ? { nr: o.nr } : {}), reim: o.reim, ...o.rest }));
 	const passage = (p: Passage) => {
 		const o: Record<string, unknown> = { zeile: p.zeile };
 		if (p.nr && p.nr > 1) o.nr = p.nr;
 		o.stelle = p.stelle;
 		if (p.treffer && p.treffer > 1) o.treffer = p.treffer;
-		return o;
+		return { ...o, ...p.rest };
 	};
 	if (n.klang.length)
 		out.klang = n.klang.map((g) => {
 			const o: Record<string, unknown> = { id: g.id, art: g.art };
 			if (g.laut) o.laut = g.laut;
 			if (g.von) o.von = g.von;
-			o.stellen = g.stellen.map(passage);
-			return o;
+			o.stellen = [...g.stellen.map(passage), ...(g.unread ?? [])];
+			return { ...o, ...g.rest };
 		});
 	if (n.betonung.length)
 		out.betonung = n.betonung.map((b) => {
@@ -281,8 +307,9 @@ export function lyricsNotesData(n: LyricsNotes): Record<string, unknown> {
 			if (b.silben?.length) o.silben = b.silben;
 			if (b.muster) o.muster = b.muster;
 			if (b.von) o.von = b.von;
-			return o;
+			return { ...o, ...b.rest };
 		});
+	for (const [k, v] of Object.entries(n.unread ?? {})) out[k] = Array.isArray(out[k]) ? (out[k] as unknown[]).concat(v) : v;
 	return out;
 }
 
@@ -731,6 +758,7 @@ export function setLineStress(notes: LyricsNotes, zeile: string, muster: string 
 		if (silben?.length) o.silben = silben;
 		if (muster !== undefined) o.muster = muster;
 		if (old?.von) o.von = old.von;
+		if (old?.rest) o.rest = old.rest;
 		betonung.push(o);
 	}
 	return { ...notes, betonung };
@@ -808,7 +836,7 @@ export function updateSound(notes: LyricsNotes, group: string, change: { art?: s
 			}
 			return y;
 		})
-		.filter((g) => g.stellen.length);
+		.filter((g) => g.stellen.length || g.unread);
 	return { ...notes, klang };
 }
 
@@ -899,7 +927,7 @@ export function acceptSuggestion(
 		}
 		return out;
 	};
-	return { source: next, notes: { anmerkungen, gliederung: follow(notes.gliederung), reime: follow(notes.reime), klang, betonung: follow(notes.betonung) } };
+	return { source: next, notes: { ...notes, anmerkungen, gliederung: follow(notes.gliederung), reime: follow(notes.reime), klang, betonung: follow(notes.betonung) } };
 }
 
 /* ----------------------------------------------------- code blocks in notes */

@@ -647,7 +647,8 @@ For the song texts of the project Raptured Drum (Suno). Nine cards, one lyrics t
   stay folded as history. With **Gliederung** or **Reim** on, a click on a section label (or the faint
   „+ Teil“ of a stanza without one) or on a rhyme letter sets it by hand („Kein Teil“, „Reimt nicht“,
   „Automatisch“ resets). All of this is stored in the note's **`annotationen`** block, never in the
-  metatags; editing works on the note's first `lyrics` block.
+  metatags; editing works on the note's first `lyrics` block. Entries and fields the card cannot read
+  stay in the block as written, the card lists the entries as problems.
 - **`annotationen`** (code block, YAML, created under `## Anmerkungen` at the end of the note on the first
   change): `anmerkungen` (list: `id`, `zeile` = the line as the card shows it, `nr` = which occurrence of
   that line, default 1, `stelle` = marked passage, missing = whole line, `treffer` = which occurrence of
