@@ -60,7 +60,10 @@ export function parseLyricsData(raw: unknown): { data: LyricsData; issues: Issue
 		const audio = s(r.audio);
 		if (audio) data.audio = audio.replace(/^!?\[\[|\]\]$/g, "").split("|")[0].trim();
 		for (const k of Object.keys(r))
-			if (!DATA_KEYS.includes(k)) issues.push({ field: `lyrics.${k}`, message: `Unbekannter Schlüssel „${k}“ im Datenteil (erlaubt: ${DATA_KEYS.join(", ")}).`, severity: "warning" });
+			if (!DATA_KEYS.includes(k)) {
+				issues.push({ field: `lyrics.${k}`, message: `Unbekannter Schlüssel „${k}“ im Datenteil (erlaubt: ${DATA_KEYS.join(", ")}).`, severity: "warning" });
+				notes.unread = { ...notes.unread, [k]: r[k] };
+			}
 	}
 	return { data, issues };
 }

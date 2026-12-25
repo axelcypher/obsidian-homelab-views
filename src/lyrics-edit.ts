@@ -31,7 +31,7 @@ import {
 import { findCodeBlocks, lineStress, lyricsStructure, stressPattern } from "./model/song";
 import { LyricsData, joinLyricsBlock, lrcToLyrics, lyricsDataValues, lyricsToLrc, parseLyricsData, replaceTopKey, setLineTime, splitLyricsBlock, stripMetatags, stripTimes } from "./model/lyricsblock";
 import { isPrivatePath } from "./model/index";
-import type { Issue } from "./model/check";
+import { Issue, isObject } from "./model/check";
 import type { LyricsActions, LyricsEdit } from "./render/song";
 
 interface Field {
@@ -184,12 +184,15 @@ export function readTarget(note: string, target: EditTarget): TargetDoc | string
 	if (block === undefined) return "Kein lyrics-Block in der Notiz.";
 	const parts = splitLyricsBlock(block);
 	if (parts.data !== undefined && parts.data.trim()) {
+		let raw: unknown;
 		try {
-			const { data, issues } = parseLyricsData(parseYaml(parts.data));
-			return { text: parts.text, notes: data.notes, issues, data, fromOld: false };
+			raw = parseYaml(parts.data);
 		} catch (e) {
 			return `Der Datenteil des lyrics-Blocks (nach ---) ist kein gültiges YAML: ${(e as Error).message}`;
 		}
+		if (!isObject(raw ?? {})) return "Der Datenteil des lyrics-Blocks (nach ---) braucht Schlüssel wie take, anmerkungen oder reime; bitte zuerst dort korrigieren.";
+		const { data, issues } = parseLyricsData(raw);
+		return { text: parts.text, notes: data.notes, issues, data, fromOld: false };
 	}
 	// Before 1.28.0 the notes stood in the annotationen block (only for the first lyrics block).
 	if (target.block === 0) {
@@ -223,7 +226,7 @@ export function writeTarget(note: string, target: EditTarget, doc: TargetDoc, te
 	if (target.kind === "prompt") {
 		let src = doc.suno ?? "";
 		if (text !== doc.text) src = replaceTopKey(src, "text", stringifyYaml({ text: text.replace(/\s+$/, "") + "\n" }));
-		const anm = lyricsNotesData({ ...EMPTY_NOTES, anmerkungen: notes.anmerkungen }).anmerkungen;
+		const anm = lyricsNotesData({ ...EMPTY_NOTES, anmerkungen: notes.anmerkungen, unread: notes.unread }).anmerkungen;
 		src = replaceTopKey(src, "anmerkungen", anm ? stringifyYaml({ anmerkungen: anm }) : undefined);
 		return setCodeBlock(note, "suno", src, 0);
 	}

@@ -11,7 +11,7 @@ test("lyrics block: text and data part", () => {
 	assert.equal(data.audio, "take.mp3");
 	assert.equal(data.notes.gliederung.length, 1);
 	assert.equal(issues.length, 1);
-	assert.deepEqual(c.lyricsDataValues(data), { take: "abc", audio: "[[take.mp3]]", gliederung: [{ zeile: "I walk", teil: "Intro" }] });
+	assert.deepEqual(c.lyricsDataValues(data), { take: "abc", audio: "[[take.mp3]]", gliederung: [{ zeile: "I walk", teil: "Intro" }], foo: 1 });
 	assert.equal(c.joinLyricsBlock("a\n", "take: x\n"), "a\n\n---\ntake: x");
 	assert.equal(c.joinLyricsBlock("a", ""), "a");
 	assert.equal(c.splitLyricsBlock("only text\n").data, undefined);

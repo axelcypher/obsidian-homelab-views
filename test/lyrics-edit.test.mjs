@@ -148,7 +148,7 @@ describe("lyrics card: each action changes only its own block and only its own e
 				const now = 'I fly: "hoch" $&';
 				Object.assign(d.anmerkungen[0], { status: "übernommen", datum: "2026-07-28" });
 				d.anmerkungen[2].bis = now;
-				d.reime.push({ zeile: now, reim: "B" });
+				d.reime.push({ ...d.reime[0], zeile: now });
 				d.klang[0].stellen[0].zeile = now;
 				d.betonung.push({ ...d.betonung[0], zeile: now });
 			},
@@ -195,6 +195,30 @@ describe("lyrics card: each action changes only its own block and only its own e
 				assert.deepEqual(notices, []);
 			}
 		});
+
+	test("what the card cannot read stays through each of them", async () => {
+		// Per list an entry with a mistake, everywhere a field the card does not know, and a key it does not know.
+		const odd = {
+			anmerkungen: [{ id: "a9", notiz: "ohne Zeile" }, "nur Text"],
+			gliederung: [{ teil: "ohne Zeile" }],
+			reime: [{ zeile: DANCE, reim: "AB" }],
+			klang: [{ id: "k9", art: "ohne Stellen" }],
+			betonung: [{ zeile: DANCE, muster: "laut" }],
+			idee: { a: ["b"] },
+		};
+		const withOdd = (data) => {
+			for (const [key, value] of Object.entries(odd)) data[key] = Array.isArray(value) ? [...(data[key] ?? []), ...value] : value;
+			return data;
+		};
+		const known = parseYaml(DATA);
+		for (const list of [known.anmerkungen, known.gliederung, known.reime, known.klang, known.klang[0].stellen, known.betonung]) for (const entry of list) entry.grund = "von Hand";
+		for (const [name, act, change, text = TEXT] of actions) {
+			const { block: out } = await edit(block(TEXT, stringifyYaml(withOdd(structuredClone(known)))), act);
+			const data = structuredClone(known);
+			change(data);
+			assert.deepEqual(parts(out), { text, data: withOdd(data) }, name);
+		}
+	});
 });
 
 describe("lyrics card: data part", () => {
@@ -218,7 +242,7 @@ describe("lyrics card: data part", () => {
 		assert.deepEqual(data.betonung.map((b) => b.zeile), [DANCE, YOU]);
 	});
 
-	test("entries the card cannot read are not thrown away by the next click", { todo: "BUG HV-1: ein Klick auf der Karte löscht Einträge des Datenteils, die einen Schreibfehler haben" }, async () => {
+	test("entries the card cannot read are not thrown away by the next click", async () => {
 		// A mapping instead of a list, two letters instead of one, a comment without its line: the card reports each of them.
 		for (const [data, typed] of [
 			["anmerkungen:\n  a1:\n    zeile: I dance\n    notiz: lange überlegt", /lange überlegt/],
@@ -228,6 +252,23 @@ describe("lyrics card: data part", () => {
 			const { block: out } = await edit(block(TEXT, data), (ed) => ed.stress(1, 1, "x/"));
 			assert.match(out, typed);
 		}
+	});
+
+	test("a mapping where a list belongs joins the list with the first new entry", async () => {
+		const { block: out } = await edit(block(TEXT, "anmerkungen:\n  a1:\n    zeile: I dance\n    notiz: lange überlegt"), (ed, app) => (ed.annotate(1, 0, 0, "kommentar"), answer(app, "Speichern", { Kommentar: "neu" })));
+		assert.deepEqual(parts(out).data.anmerkungen.map((a) => a.notiz ?? a.a1.notiz), ["neu", "lange überlegt"]);
+	});
+
+	test("unreadable passages stay in their sound group, also when the last readable one goes", async () => {
+		const src = block(TEXT, "klang:\n  - id: k1\n    art: Reim\n    stellen:\n      - zeile: I dance\n        stelle: dance\n      - zeile: ohne Wörter");
+		const { block: out } = await edit(src, (ed, app) => (ed.sound("k1", 0), answer(app, "„dance“ herausnehmen")));
+		assert.deepEqual(parts(out).data.klang, [{ id: "k1", art: "Reim", stellen: [{ zeile: "ohne Wörter" }] }]);
+	});
+
+	test("lines of the song after --- instead of data: nothing is written, the user is told", async () => {
+		const { block: out } = await edit(block(TEXT, "We walk\nWe dance"), (ed) => ed.stress(1, 1, "x/"));
+		assert.equal(out, block(TEXT, "We walk\nWe dance"));
+		assert.match(notices.join(), /braucht Schlüssel wie take/);
 	});
 
 	test("deleting a sound group leaves the others alone", { todo: "BUG HV-10: eine Klanggruppe ohne id kann dieselbe id wie eine andere bekommen, beide werden zusammen gelöscht" }, async () => {
@@ -379,6 +420,11 @@ I dance
 		const added = await prompt(without, (ed, app) => (ed.annotate(0, 0, 6, "stilmittel"), answer(app, "Speichern", { Stilmittel: "Anapher" })), LF);
 		assert.equal(added, without.replace("negative: 'kein $1'\n", () => `negative: 'kein $1'\n${anm({ id: "a1", zeile: "I walk", art: "stilmittel", typ: "Anapher", datum: "2026-07-28" })}`));
 		assert.equal(await prompt(added, (ed) => ed.remove("a1"), LF), without);
+	});
+
+	test("entries the card cannot read stay in the list", async () => {
+		const src = note(DANCE, anm(A1, { id: "a2", notiz: "ohne Zeile" }));
+		assert.equal(await prompt(src, (ed) => ed.setStatus("a1", "verworfen"), LF), note(DANCE, anm({ ...A1, status: "verworfen", datum: "2026-07-28" }, { id: "a2", notiz: "ohne Zeile" })));
 	});
 
 	test("a comment line inside the list does not double the entries behind it", { todo: "BUG HV-11: eine Kommentarzeile am Zeilenanfang in anmerkungen verdoppelt bei jedem Schreiben die Einträge darunter" }, async () => {
