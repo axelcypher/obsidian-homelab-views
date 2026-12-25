@@ -34,10 +34,11 @@ weitere:
 		assert.deepEqual(persona.album, { text: "LIGHTSICK", link: "_Album LIGHTSICK" });
 		assert.deepEqual(persona.weitere, [["Lebt", "unter einer Straßenlaterne"]]);
 	});
-	test("name is required, unknown keys and wrong types are reported", () => {
-		const { persona, issues } = parsePersona(y(`farben: 3\nfoo: x`));
+	test("name is required, wrong types are reported, unknown keys are free rows (1.30.3)", () => {
+		const { persona, issues } = parsePersona(y(`farben: 3\nfoo: x\nleit-album: "[[_Album L|L]]"`));
 		assert.equal(persona.name, "Persona");
-		assert.deepEqual(issues.map((i) => i.field).sort(), ["persona.farben", "persona.foo", "persona.name"]);
+		assert.deepEqual(issues.map((i) => i.field).sort(), ["persona.farben", "persona.name"]);
+		assert.deepEqual(persona.weitere, [["Foo", "x"], ["Leit album", "[[_Album L|L]]"]]);
 		assert.equal(parsePersona("Kagari").persona, undefined);
 	});
 	test("colours: #hex anywhere, bare six digits only at the end", () => {
@@ -84,8 +85,10 @@ lyrics: "[[Sleep Tight]]"
 	});
 	test("style is required; ranges and vocal are checked", () => {
 		assert.deepEqual(parseSuno(null).issues.map((i) => i.field), ["style"]);
-		const { issues } = parseSuno(y(`style: x\nvocal: robot\nweirdness: 120\ntempo: 3`));
-		assert.deepEqual(issues.map((i) => i.field).sort(), ["tempo", "vocal", "weirdness"]);
+		const { block, issues } = parseSuno(y(`style: x\nvocal: robot\nweirdness: 120\ntempo: 3\nvoice: f29c\ntakes-b: [[Take B]]`));
+		assert.deepEqual(issues.map((i) => i.field).sort(), ["vocal", "weirdness"]);
+		// Unknown keys are free fields (Tobias 25.12.), unquoted wiki links included.
+		assert.deepEqual(block.weitere, [["Tempo", "3"], ["Voice", "f29c"], ["Takes b", "[[Take B]]"]]);
 	});
 	test("limits by model", () => {
 		assert.deepEqual(sunoLimits(undefined), { style: 1000, exclude: 1000, lyrics: 5000 });
@@ -141,7 +144,7 @@ describe("sameBlock", () => {
 });
 
 describe("album", () => {
-	test("reads the profile and flags unknown keys", () => {
+	test("reads the profile, unknown keys become free rows", () => {
 		const { album, issues } = parseAlbum(
 			y(`
 titel: LIGHTSICK
@@ -160,8 +163,8 @@ jahr: 2026
 		assert.equal(album.cover, "cover.png");
 		assert.deepEqual(album.links, [["Hörfassung A", "https://suno.com/playlist/abc"]]);
 		assert.equal(album.farben[0].hex, "#9a86b8");
-		assert.equal(issues.length, 1);
-		assert.match(issues[0].field, /jahr/);
+		assert.equal(issues.length, 0);
+		assert.deepEqual(album.weitere, [["Jahr", "2026"]]);
 	});
 
 	test("requires a title", () => {
@@ -211,7 +214,7 @@ describe("bildprompt", () => {
 		assert.equal(issues.length, 0);
 	});
 
-	test("YAML with fields, links and unknown keys", () => {
+	test("YAML with fields, links and free fields", () => {
 		const { block, issues } = parseImagePrompt(
 			y(`
 titel: Avatar Entwurf 3
@@ -232,8 +235,8 @@ seed: 4
 		assert.equal(block.persona, "Half Past Awake");
 		assert.deepEqual(block.bilder, ["avatar-3.png", "avatar-3b.png"]);
 		assert.equal(block.format, "3:2");
-		assert.equal(issues.length, 1);
-		assert.match(issues[0].field, /seed/);
+		assert.equal(issues.length, 0);
+		assert.deepEqual(block.weitere, [["Seed", "4"]]);
 	});
 
 	test("an empty block is an error", () => {

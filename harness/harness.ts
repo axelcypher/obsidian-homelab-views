@@ -760,7 +760,7 @@ anmerkungen:
     status: offen
 `),
 		);
-		const { block, issues } = parseSuno({ style: "dark synth-pop, close female vocals", exclude: "male vocals", model: "v5", text: promptText, "text-stand": "generiert", "voice-id": "rin-v2", "take-id": "c3d4", referenz: "https://suno.com/song/c3d4" });
+		const { block, issues } = parseSuno({ style: "dark synth-pop, close female vocals", exclude: "male vocals", model: "v5", text: promptText, "text-stand": "generiert", "voice-id": "rin-v2", "take-id": "c3d4", referenz: "https://suno.com/song/c3d4", voice: "f29c2330-e517-4afb", "takes-b": "[[Beispiel-Song]], siehe https://suno.com/song/b9ad" });
 		const box = el(md, "div", "block-language-suno");
 		renderSuno(box, block, issues, "Nachtfahrt", { text: promptText, own: true }, env, { name: "Rin Aokaze" }, { notes, issues: [], edit, view: { anmerkungen: true } }, { url: "https://suno.com/song/c3d4" });
 		box.querySelectorAll<HTMLDetailsElement>("details.hv-sg-lyrics").forEach((x) => (x.open = true));
