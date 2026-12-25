@@ -26,7 +26,7 @@ import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
 import { renderTable } from "./render/tables";
-import { ALBUM_KEY, PERSONA_KEY, SONG_BLOCKS, discography, findCodeBlocks, findLyrics, parseAlbum, parseDiscography, parseImagePrompt, parsePersona, parseSuno, parseTracklist, sameBlock } from "./model/song";
+import { ALBUM_KEY, PERSONA_KEY, SONG_BLOCKS, discography, findCodeBlocks, findLyrics, parseAlbum, parseDiscography, parseImagePrompt, parsePersona, parseSuno, parseTracklist, sameBlock, toggleRc } from "./model/song";
 import { LYRICS_VIEW_OFF, LyricsView, renderAnnotationsBlock, renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
 import { lyricsActions, lyricsEditor, readLyricsNotes, readTarget } from "./lyrics-edit";
 import { SongTexts, collectReleases, personaRef, renderSunoSource, songTexts, sunoLyricsPath } from "./song-card";
@@ -770,6 +770,23 @@ class SongBlock extends MarkdownRenderChild {
 			},
 			issues,
 			this.plugin.env(this.sourcePath),
+			{
+				status: (target) => {
+					const f = this.plugin.app.vault.getAbstractFileByPath(target.path);
+					if (!(f instanceof TFile)) return undefined;
+					// The card redraws when the song note's frontmatter changes.
+					this.watched.add(f.path);
+					const st = metadataCache.getFileCache(f)?.frontmatter?.status;
+					return typeof st === "string" ? st : st !== undefined && st !== null ? String(st) : undefined;
+				},
+				toggle: (target) => {
+					const f = this.plugin.app.vault.getAbstractFileByPath(target.path);
+					if (!(f instanceof TFile) || isPrivatePath(f.path)) return;
+					void this.plugin.app.fileManager.processFrontMatter(f, (fm: Record<string, unknown>) => {
+						toggleRc(fm);
+					});
+				},
+			},
 		);
 	}
 

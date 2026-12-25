@@ -2190,6 +2190,11 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 .hv-trk-section-title { font-weight: 700; color: var(--hv-ink); letter-spacing: 0.04em; }
 .hv-trk-section-text { margin-left: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .hv-root .hv-trk-table td.is-empty { color: var(--text-faint); }
+.hv-root .hv-trk-table .hv-trk-rc { width: 3em; text-align: center; white-space: nowrap; }
+.hv-trk-rc-mark { display: inline-block; min-width: 2.4em; padding: 0 6px; border: 1px dashed var(--hv-border); border-radius: 999px; font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.6; color: var(--text-faint); opacity: 0.55; cursor: pointer; user-select: none; }
+.hv-trk-song:hover .hv-trk-rc-mark, .hv-trk-rc-mark:focus-visible { opacity: 1; }
+.hv-trk-rc-mark:hover { color: var(--hv-ink); border-color: var(--hv-c); }
+.hv-trk-rc-mark.is-on { opacity: 1; border-style: solid; border-color: rgb(var(--color-green-rgb)); background: rgba(var(--color-green-rgb), 0.16); color: rgb(var(--color-green-rgb)); }
 @container (max-width: 480px) {
   .hv-trk-table thead { display: none; }
   .hv-trk-table, .hv-trk-table tbody { display: block; }
@@ -2201,6 +2206,9 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
   .hv-trk-table tr.hv-trk-song td:nth-child(n+3) { grid-column: 2; color: var(--text-muted); font-size: var(--font-ui-smaller); }
   .hv-trk-table tr.hv-trk-song td:nth-child(n+3)::before { content: attr(data-label) ": "; color: var(--text-faint); }
   .hv-trk-table tr.hv-trk-song td.is-empty { display: none; }
+  .hv-trk-table tr.hv-trk-song { grid-template-columns: 2.4em 1fr auto; }
+  .hv-root .hv-trk-table tr.hv-trk-song td.hv-trk-rc { grid-column: 3; grid-row: 1; color: inherit; font-size: inherit; }
+  .hv-trk-table tr.hv-trk-song td.hv-trk-rc::before { content: none; }
 }
 .hv-lyr { --hv-c: var(--color-pink); --hv-c-rgb: var(--color-pink-rgb); padding: 0; }
 .hv-pe-img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: var(--hv-bg-soft); border-bottom: 1px solid var(--hv-border); }

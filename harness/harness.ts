@@ -30,7 +30,7 @@ import { parseNav, sortSets } from "../src/nav/model";
 import { renderNavPanel, expandTo, NavState } from "../src/nav/render";
 import { parseTable, tableKind, tableOptions } from "../src/model/tables";
 import { renderTable } from "../src/render/tables";
-import { ALBUM_KEY, PERSONA_KEY, Release, albumTracks, discography, findCodeBlocks, findLyrics, parseAlbum, parseImagePrompt, parsePersona, parseSuno, parseTracklist } from "../src/model/song";
+import { ALBUM_KEY, PERSONA_KEY, Release, albumTracks, discography, findCodeBlocks, findLyrics, parseAlbum, parseImagePrompt, parsePersona, parseSuno, parseTracklist, toggleRc } from "../src/model/song";
 import { renderSongCard, renderAlbum, renderAnnotationsBlock, renderDiscography, renderImagePrompt, renderLyrics, renderPersona, renderSuno, renderTracklist } from "../src/render/song";
 import { parseLyricsNotes } from "../src/model/annotations";
 import { archivedVersions, parseSongCard, revisionList } from "../src/model/songcard";
@@ -479,7 +479,20 @@ tracks:
     Rolle: Sendeschluss, die Schleife beginnt von vorn`;
 	const { list, issues } = parseTracklist(yaml.load(src));
 	const known = new Set(["Beispiel-Song", "Between Stations", "Night Frequency", "Dead Channel"]);
-	renderTracklist(el(md, "div", "block-language-trackliste"), list, "STATIC BLOOM", (l) => (known.has(l) ? noteRef(`${l}.md`) : undefined), issues, env);
+	const status = new Map<string, string>([["Beispiel-Song.md", "rc"], ["Between Stations.md", "entwurf"]]);
+	const box = el(md, "div", "block-language-trackliste");
+	const draw = () => {
+		box.replaceChildren();
+		renderTracklist(box, list, "STATIC BLOOM", (l) => (known.has(l) ? noteRef(`${l}.md`) : undefined), issues, env, {
+			status: (t) => status.get(t.path),
+			toggle: (t) => {
+				const fm: Record<string, unknown> = { status: status.get(t.path) };
+				status.set(t.path, toggleRc(fm));
+				draw();
+			},
+		});
+	};
+	draw();
 	el(md, "p", { text: "Spalten frei wählbar: jede weitere Angabe am Song wird eine Spalte, spalten legt Reihenfolge und Auswahl fest." });
 }
 else if (view.startsWith("songkarte-")) {
