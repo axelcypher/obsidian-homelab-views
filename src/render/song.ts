@@ -13,6 +13,7 @@ import {
 	ReleaseGroup,
 	SunoBlock,
 	Tracklist,
+	isRcStatus,
 	lyricsForSuno,
 	lyricsPieces,
 	lyricsStanzas,
@@ -543,6 +544,14 @@ export function renderDiscography(
 
 /* ------------------------------------------------------------ trackliste */
 
+/** The fixed RC column of the track list (since 1.31.0): reads and toggles `status` in the song note. */
+export interface TracklistRc {
+	/** Current status of the song note */
+	status(target: NoteRef): string | undefined;
+	/** Marks the note as RC or takes the mark back */
+	toggle(target: NoteRef): void;
+}
+
 /** The track list of a release with freely chosen columns and section rows. */
 export function renderTracklist(
 	parent: HTMLElement,
@@ -551,6 +560,7 @@ export function renderTracklist(
 	resolve: (link: string) => NoteRef | undefined,
 	issues: Issue[],
 	env: RenderEnv,
+	rc?: TracklistRc,
 ): HTMLElement {
 	const root = el(parent, "div", "hv-root hv-note");
 	const card = el(root, "div", `hv-card hv-sg hv-trk${issues.some((i) => i.severity === "error") ? " has-errors" : ""}`);
@@ -566,11 +576,13 @@ export function renderTracklist(
 	el(hr, "th", { cls: "hv-trk-nr", text: "#" });
 	el(hr, "th", { text: "Song" });
 	for (const col of list.spalten) el(hr, "th", { text: col });
+	if (rc) el(hr, "th", { cls: "hv-trk-rc", text: "RC", title: "Release Candidate: Klick setzt den Status der Songnotiz" });
+	const cols = list.spalten.length + 2 + (rc ? 1 : 0);
 	const tbody = el(table, "tbody");
 	for (const row of list.rows) {
 		const tr = el(tbody, "tr", row.kind === "abschnitt" ? "hv-trk-section" : "hv-trk-song");
 		if (row.kind === "abschnitt") {
-			const td = el(tr, "td", { attr: { colspan: String(list.spalten.length + 2) } });
+			const td = el(tr, "td", { attr: { colspan: String(cols) } });
 			el(td, "span", { cls: "hv-trk-section-title", text: row.text });
 			if (row.extra) el(td, "span", { cls: "hv-trk-section-text", text: row.extra });
 			continue;
@@ -584,6 +596,15 @@ export function renderTracklist(
 			const v = row.cells[col];
 			const td = el(tr, "td", { cls: v ? "" : "is-empty", attr: { "data-label": col } });
 			if (v) richText(td, v, env);
+		}
+		if (rc) {
+			const td = el(tr, "td", "hv-trk-rc");
+			if (target) {
+				const status = rc.status(target);
+				const on = isRcStatus(status);
+				const b = el(td, "span", { cls: `hv-trk-rc-mark${on ? " is-on" : ""}`, text: "RC", attr: { "aria-pressed": String(on) } });
+				clickable(b, on ? "RC zurücknehmen" : `Als Release Candidate markieren${status ? ` (jetzt: ${status})` : ""}`, () => rc.toggle(target));
+			}
 		}
 	}
 	if (issues.length) issuesView(el(card, "div", "hv-sg-sec"), issues, "", env);

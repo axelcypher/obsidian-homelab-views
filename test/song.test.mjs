@@ -406,3 +406,19 @@ describe("lyrics structure", () => {
 		assert.equal(s.stanzas[0].lines[0].text, "Turn me up");
 	});
 });
+
+test("trackliste: RC mark toggles status and restores the old one (1.31.0)", () => {
+	const { toggleRc, isRcStatus } = core;
+	const fm = { status: "entwurf", version: 6 };
+	assert.equal(toggleRc(fm), "rc");
+	assert.deepEqual(fm, { status: "rc", version: 6, "status-vorher": "entwurf" });
+	assert.equal(toggleRc(fm), "entwurf");
+	assert.deepEqual(fm, { status: "entwurf", version: 6 });
+	const none = {};
+	toggleRc(none);
+	assert.deepEqual(none, { status: "rc" });
+	assert.equal(toggleRc(none), "entwurf");
+	assert.ok(isRcStatus("RC") && isRcStatus(" rc ") && !isRcStatus("entwurf") && !isRcStatus(undefined));
+	const odd = { status: "RC", "status-vorher": "rc" };
+	assert.equal(toggleRc(odd), "entwurf");
+});

@@ -588,6 +588,35 @@ export function parseTracklist(raw: unknown): { list: Tracklist; issues: Issue[]
 	return { list, issues };
 }
 
+/** Status of a song note marked as release candidate from the track list (since 1.31.0). */
+export const RC_STATUS = "rc";
+/** Frontmatter key that keeps the status from before the RC mark, so a second click restores it. */
+export const RC_PREVIOUS_KEY = "status-vorher";
+
+export function isRcStatus(status: unknown): boolean {
+	return typeof status === "string" && status.trim().toLowerCase() === RC_STATUS;
+}
+
+/**
+ * Toggles the RC mark in a song note's frontmatter (mutates `fm`): sets `status: rc` and keeps
+ * the old status under `status-vorher`, or, when already RC, restores that status (else
+ * `entwurf`) and removes the key. Returns the new status.
+ */
+export function toggleRc(fm: Record<string, unknown>): string {
+	if (isRcStatus(fm.status)) {
+		const prev = fm[RC_PREVIOUS_KEY];
+		const back = typeof prev === "string" && prev.trim() && !isRcStatus(prev) ? prev.trim() : "entwurf";
+		fm.status = back;
+		delete fm[RC_PREVIOUS_KEY];
+		return back;
+	}
+	const cur = fm.status;
+	if (typeof cur === "string" && cur.trim()) fm[RC_PREVIOUS_KEY] = cur.trim();
+	else delete fm[RC_PREVIOUS_KEY];
+	fm.status = RC_STATUS;
+	return RC_STATUS;
+}
+
 /* ------------------------------------------------------------ bildprompt */
 
 /** A prompt for image generation (code block `bildprompt`). */
