@@ -4,6 +4,7 @@ import {
 	parseLyricsNotes,
 	lyricsNotesData,
 	annotateLyrics,
+	anchorOf,
 	lineSegments,
 	cleanLine,
 	newAnnotation,
@@ -241,4 +242,46 @@ test("analysis: add a passage to a sound group, change and drop it", () => {
 	assert.deepEqual([n.klang[0].laut, n.klang[0].stellen.length], ["/aɪ/", 1]);
 	assert.equal(updateSound(n, "k1", { drop: true }).klang.length, 0);
 	assert.equal(setStress(n, "x", "x/").betonung.length, 1);
+});
+
+/** Accepts `id` in these lyrics; the notes are written as in the block. */
+const strike = (lyrics, notes, id = "a1") => {
+	const r = acceptSuggestion(lyrics, parseLyricsNotes(notes).notes, id);
+	assert.ok(!("error" in r), r.error);
+	return r;
+};
+const cut = (zeile, more = {}) => ({ id: "a1", zeile, art: "vorschlag", ersatz: "", ...more });
+
+test("strike: a line goes with its time, a metatag beside it stays, no space before a comma", () => {
+	assert.equal(strike("[00:01.00] A\n[00:02.00] B\n[00:03.00] C", { anmerkungen: [cut("B")] }).source, "[00:01.00] A\n[00:03.00] C");
+	assert.equal(strike("A\n[00:02.00] [soft] B\nC", { anmerkungen: [cut("B")] }).source.split("\n").length, 3);
+	assert.equal(strike("I love you, baby", { anmerkungen: [cut("I love you, baby", { stelle: "you" })] }).source, "I love, baby");
+});
+
+test("strike: what sat on a repeated line does not move to the next equal one", () => {
+	const notes = {
+		anmerkungen: [cut("Hey"), { id: "a2", zeile: "Hey", art: "vorschlag", ersatz: "Ho" }, { id: "a3", zeile: "Hey", stelle: "Hey", art: "kommentar", notiz: "x" }, { id: "a4", zeile: "Hey", nr: 2, art: "kommentar", notiz: "y" }],
+		klang: [{ id: "k1", art: "Reim", stellen: [{ zeile: "Hey", stelle: "Hey" }] }],
+	};
+	const r = strike("Hey\nVerse\nHey\nEnd", notes);
+	assert.equal(r.source, "Verse\nHey\nEnd");
+	assert.match(acceptSuggestion(r.source, r.notes, "a2").error, /steht nicht mehr im Text/);
+	const lines = songLines(lyricsStructure(r.source));
+	assert.equal(anchorOf(lines, r.notes.anmerkungen[2]), undefined);
+	assert.equal(anchorOf(lines, r.notes.klang[0].stellen[0]), undefined);
+	assert.equal(anchorOf(lines, r.notes.anmerkungen[3]).line, 1, "the note of the second Hey stays with it");
+});
+
+test("a setting for one occurrence never becomes one for all", () => {
+	const lyrics = "Hey\nB\nHey\nC\nHey";
+	const second = strike(lyrics, { anmerkungen: [cut("Hey")], reime: [{ zeile: "Hey", nr: 2, reim: "X" }] });
+	assert.deepEqual(second.notes.reime, [{ zeile: "Hey", nr: 1, reim: "X" }]);
+	const other = strike(lyrics, { anmerkungen: [cut("B", { ersatz: "D" })], reime: [{ zeile: "Hey", nr: 1, reim: "X" }] });
+	assert.deepEqual(other.notes.reime, [{ zeile: "Hey", nr: 1, reim: "X" }]);
+});
+
+test("code block: the fence grows when a line of the content would close it", () => {
+	const out = setCodeBlock("a\n\n```lyrics\nla\n```\nb\n", "lyrics", "x\n```\ny");
+	assert.equal(out, "a\n\n````lyrics\nx\n```\ny\n````\nb\n");
+	assert.equal(setCodeBlock(out, "lyrics", "z"), "a\n\n````lyrics\nz\n````\nb\n");
 });

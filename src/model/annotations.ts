@@ -441,11 +441,12 @@ export interface Anchor {
 
 /**
  * Finds the line of an annotation: its line text and occurrence; when the line text has
- * changed, the first line that still holds the passage. Undefined = not found any more.
+ * changed, the first line that still holds the passage. A later occurrence (nr > 1) that is gone
+ * is not guessed: the passage would turn up in another verse. Undefined = not found any more.
  */
 export function anchorOf(lines: SongLine[], a: Pick<Annotation, "zeile" | "nr" | "stelle" | "treffer">): Anchor | undefined {
 	let idx = linesFor(lines, a.zeile, a.nr ?? 1)[0];
-	if (idx === undefined && a.stelle) idx = lines.findIndex((l) => l.text.includes(a.stelle!));
+	if (idx === undefined && a.stelle && (a.nr ?? 1) === 1) idx = lines.findIndex((l) => l.text.includes(a.stelle!));
 	if (idx === undefined || idx < 0) return undefined;
 	const text = lines[idx].text;
 	if (a.stelle) {
@@ -891,10 +892,12 @@ export function acceptSuggestion(
 	if (!ersatz.trim()) {
 		// Struck: one of the two spaces around the passage goes with it, an empty line as a whole.
 		if (raw[re] === " " && (rs === 0 || raw[rs - 1] === " ")) re++;
-		else if (re === raw.length && raw[rs - 1] === " ") rs--;
+		else if ((re === raw.length || /[,.;:!?…]/.test(raw[re])) && raw[rs - 1] === " ") rs--;
 	}
 	const written = raw.slice(0, rs) + ersatz + raw.slice(re);
-	srcLines.splice(at, 1, ...(written.trim() ? [written] : []));
+	// A struck line goes with its time; a metatag beside it stays.
+	const sung = written.replace(/^(?:\s*\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+/, "").trim();
+	srcLines.splice(at, 1, ...(sung ? [written] : []));
 	const next = srcLines.join("\n");
 	const after = songLines(lyricsStructure(next));
 	/** The changed line is no longer sung (struck, or only a metatag is left): the lines below move up. */
@@ -902,7 +905,9 @@ export function acceptSuggestion(
 	// Follow the changed line: references by position before → text and occurrence after.
 	const moved = (zeile: string, nr: number | undefined): { zeile: string; nr?: number } => {
 		const idx = linesFor(lines, zeile, nr ?? 1)[0];
-		if (idx === undefined || (gone && idx === anchor.line)) return { zeile, nr };
+		if (idx === undefined) return { zeile, nr };
+		// What sat on the struck line is orphaned; without an occurrence it would move to the next equal line.
+		if (gone && idx === anchor.line) return { zeile, nr: Math.max(2, linesFor(after, zeile).length + 1) };
 		const l = after[gone && idx > anchor.line ? idx - 1 : idx];
 		if (!l) return { zeile, nr };
 		return l.nr > 1 ? { zeile: l.text, nr: l.nr } : { zeile: l.text };
@@ -937,7 +942,8 @@ export function acceptSuggestion(
 			if (o.nr !== undefined) {
 				const m = moved(o.zeile, o.nr);
 				const y = { ...o, zeile: m.zeile } as T;
-				if (m.nr) y.nr = m.nr;
+				// Without nr it would hold for every occurrence.
+				if (m.nr || m.zeile === o.zeile || linesFor(after, m.zeile).length > 1) y.nr = m.nr ?? 1;
 				else delete y.nr;
 				out.push(y);
 			} else {
@@ -978,6 +984,12 @@ export function codeBlockRanges(note: string, lang: string): { open: number; clo
 	return out;
 }
 
+/** The length a fence needs so that no line of the body closes it. */
+function fenceLength(body: string[], mark: string): number {
+	const runs = body.map((l) => /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(l)?.[1] ?? "").filter((run) => run[0] === mark[0]);
+	return Math.max(mark.length, ...runs.map((run) => run.length + 1));
+}
+
 /**
  * Puts `content` into the n-th code block of a language. Without that block, a new one is
  * appended at the end of the note, under `heading` when given.
@@ -990,7 +1002,12 @@ export function setCodeBlock(note: string, lang: string, content: string, n = 0,
 	let out: string;
 	if (r) {
 		const lines = text.split("\n");
-		lines.splice(r.open + 1, r.close - r.open - 1, ...(body ? body.split("\n") : []));
+		const inner = body ? body.split("\n") : [];
+		const [, pad, mark] = /^(\s*)(`{3,}|~{3,})/.exec(lines[r.open])!;
+		const longer = "".padEnd(fenceLength(inner, mark), mark[0]);
+		lines[r.open] = pad + longer + lines[r.open].slice(pad.length + mark.length);
+		if (longer.length > mark.length) lines[r.close] = pad + longer;
+		lines.splice(r.open + 1, r.close - r.open - 1, ...inner);
 		out = lines.join("\n");
 	} else {
 		const fence = body.includes("```") ? "~~~~" : "```";

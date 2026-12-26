@@ -364,6 +364,12 @@ describe("lyrics card: nothing is written", () => {
 		app.vault.files.delete(PATH);
 		await answer(app, "Speichern", { Kommentar: "x" });
 		assert.deepEqual(app.vault.writes, []);
+		assert.match(notices.join(), /nicht gefunden, nichts gespeichert/);
+		for (const click of [(ed) => ed.edit("a2"), (ed) => ed.connect(1, 0, 1), (ed) => ed.sound("k1")]) {
+			notices.length = 0;
+			click(lyricsEditor(app, PATH, TEXT));
+			assert.match(notices.join(), /nicht gefunden/);
+		}
 	});
 });
 

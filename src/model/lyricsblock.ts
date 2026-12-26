@@ -272,7 +272,8 @@ export function diffLyrics(prompt: string, sung: string): LyricsDiff {
 /**
  * Replaces one top-level key of a YAML text with `chunk` (its full serialisation, e.g.
  * "text: |-\n  …\n"), or removes it when chunk is undefined; a missing key is appended.
- * Everything else, comments and formatting included, stays as written.
+ * Everything else, comments and formatting included, stays as written; comment lines at the start
+ * of a line inside the old value move above the key.
  */
 export function replaceTopKey(src: string, key: string, chunk: string | undefined): string {
 	const lines = src.replace(/\r\n?/g, "\n").split("\n");
@@ -289,5 +290,6 @@ export function replaceTopKey(src: string, key: string, chunk: string | undefine
 	while (end < lines.length && (lines[end].trim() === "" || /^[\s#]/.test(lines[end]) || /^-(\s|$)/.test(lines[end]))) end++;
 	// Blank lines and comments at the end belong to what follows.
 	while (end > start + 1 && (lines[end - 1].trim() === "" || lines[end - 1].startsWith("#"))) end--;
-	return [...lines.slice(0, start), ...body, ...lines.slice(end)].join("\n");
+	const comments = lines.slice(start + 1, end).filter((l) => l.startsWith("#"));
+	return [...lines.slice(0, start), ...comments, ...body, ...lines.slice(end)].join("\n");
 }

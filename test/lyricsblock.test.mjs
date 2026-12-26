@@ -58,6 +58,10 @@ test("YAML: replace one top-level key, keep the rest", () => {
 	assert.equal(out, "title: \"X\"\n# comment\ntext: |-\n  c\nstyle: |\n  long\nanmerkungen:\n  - id: a1\n    zeile: a\n");
 	assert.equal(c.replaceTopKey(out, "anmerkungen", undefined), "title: \"X\"\n# comment\ntext: |-\n  c\nstyle: |\n  long\n");
 	assert.equal(c.replaceTopKey("a: 1\n", "b", "b: 2\n"), "a: 1\nb: 2\n");
+	// A comment between the entries is kept, once.
+	const noted = c.replaceTopKey("a: 1\nx:\n  - 1\n# second round\n  - 2\ny: 3", "x", "x: 0\n");
+	assert.equal(noted, "a: 1\n# second round\nx: 0\ny: 3");
+	assert.equal(c.replaceTopKey(noted, "x", "x: 5\n"), "a: 1\n# second round\nx: 5\ny: 3");
 	// Lists without indentation belong to their key.
 	assert.equal(c.replaceTopKey("x:\n- 1\n- 2\ny: 3", "x", "x: 0\n"), "x: 0\ny: 3");
 });

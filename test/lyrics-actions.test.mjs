@@ -247,3 +247,17 @@ describe("takes and times", () => {
 		}
 	});
 });
+
+test("the note is gone when an action writes: a notice, nothing written", async () => {
+	const { app, actions } = open();
+	actions.newTake();
+	app.vault.files.delete(PATH);
+	await answer(app, "Leer", { Take: "t2" });
+	await settled();
+	assert.match(notices.join(), /nicht gefunden, nichts gespeichert/);
+	notices.length = 0;
+	actions.assignTake();
+	await settled();
+	assert.match(notices.join(), /nicht gefunden/);
+	assert.deepEqual(app.vault.writes, []);
+});

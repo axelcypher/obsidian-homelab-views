@@ -249,10 +249,18 @@ export function readLyricsNotes(note: string, target: EditTarget = FIRST_LYRICS)
 /** Tells the user that writing (or reading) did not work; what was typed is lost otherwise without a word. */
 const failed = (e: unknown) => void new Notice(`Lyrics: ${e instanceof Error ? e.message : String(e)}`);
 
+/** The note at `path`, or undefined with a notice (renamed or deleted while the card or a form was open). */
+function noteFile(app: App, path: string): TFile | undefined {
+	const file = app.vault.getAbstractFileByPath(path);
+	if (file instanceof TFile) return file;
+	new Notice(`Lyrics: Notiz „${path}“ nicht gefunden, nichts gespeichert. Wurde sie umbenannt oder gelöscht?`);
+	return undefined;
+}
+
 /** Applies one change to the note in a single write. */
 async function change(app: App, path: string, target: EditTarget, run: Change) {
-	const file = app.vault.getAbstractFileByPath(path);
-	if (!(file instanceof TFile)) return;
+	const file = noteFile(app, path);
+	if (!file) return;
 	let problem: string | undefined;
 	await app.vault.process(file, (note) => {
 		const doc = readTarget(note, target);
@@ -315,8 +323,8 @@ export function lyricsEditor(app: App, path: string, shown: string, target: Edit
 			);
 		},
 		edit(id) {
-			const file = app.vault.getAbstractFileByPath(path);
-			if (!(file instanceof TFile)) return;
+			const file = noteFile(app, path);
+			if (!file) return;
 			void app.vault.cachedRead(file).then((note) => {
 				const a = readLyricsNotes(note, target).notes.anmerkungen.find((x) => x.id === id);
 				if (!a) return;
@@ -333,7 +341,7 @@ export function lyricsEditor(app: App, path: string, shown: string, target: Edit
 						return { notes: updateAnnotation(notes, id, upd) };
 					}),
 				);
-			});
+			}).catch(failed);
 		},
 		accept(id) {
 			void change(app, path, target, (notes, lyrics) => {
@@ -390,8 +398,8 @@ export function lyricsEditor(app: App, path: string, shown: string, target: Edit
 		connect(index, start, end) {
 			const line = shownLines[index];
 			if (!line) return;
-			const file = app.vault.getAbstractFileByPath(path);
-			if (!(file instanceof TFile)) return;
+			const file = noteFile(app, path);
+			if (!file) return;
 			void app.vault.cachedRead(file).then((note) => {
 				const groups = readLyricsNotes(note, target).notes.klang;
 				const options = [
@@ -416,11 +424,11 @@ export function lyricsEditor(app: App, path: string, shown: string, target: Edit
 							return { notes: addSound(notes, v.gruppe || undefined, p, { art: v.art, laut: v.laut }) };
 						}),
 				);
-			});
+			}).catch(failed);
 		},
 		sound(group, passage) {
-			const file = app.vault.getAbstractFileByPath(path);
-			if (!(file instanceof TFile)) return;
+			const file = noteFile(app, path);
+			if (!file) return;
 			void app.vault.cachedRead(file).then((note) => {
 				const g = readLyricsNotes(note, target).notes.klang.find((x) => x.id === group);
 				if (!g) return;
@@ -446,7 +454,7 @@ export function lyricsEditor(app: App, path: string, shown: string, target: Edit
 										: updateSound(notes, group, { art: v.art, laut: v.laut }),
 						})),
 				);
-			});
+			}).catch(failed);
 		},
 		stress(index, syllable, meter) {
 			const line = shownLines[index];
@@ -530,10 +538,7 @@ export function lyricsActions(app: App, path: string, ctx: LyricsActionContext):
 	const target: EditTarget = { kind: "lyrics", block: ctx.block };
 	const form = (heading: string, intro: string | undefined, fields: Field[], choices: Choice[], onDone: (c: string, v: Record<string, string>) => void) =>
 		new FormModal(app, heading, intro, fields, choices, onDone).open();
-	const file = () => {
-		const f = app.vault.getAbstractFileByPath(path);
-		return f instanceof TFile ? f : undefined;
-	};
+	const file = () => noteFile(app, path);
 	/** Changes the sung version (text and data) in one write. */
 	const update = async (run: (doc: TargetDoc, note: string) => { text?: string; data?: Partial<LyricsData> } | { error: string }) => {
 		const f = file();
@@ -579,7 +584,7 @@ export function lyricsActions(app: App, path: string, ctx: LyricsActionContext):
 					],
 					(c) => void update(() => ({ text: c === "plain" ? stripMetatags(p.text!) : p.text! })),
 				);
-			});
+			}).catch(failed);
 		},
 		toPrompt() {
 			void read().then((note) => {
@@ -630,7 +635,7 @@ export function lyricsActions(app: App, path: string, ctx: LyricsActionContext):
 							new Notice(`Prompt-Version ${version + 1} angelegt, alte Fassung in ${archive}.`);
 						})().catch(failed),
 				);
-			});
+			}).catch(failed);
 		},
 		importLrc() {
 			const f = file();
