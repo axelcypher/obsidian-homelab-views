@@ -183,6 +183,8 @@ touches: svc_minecraft
 		assert.deepEqual(findFirewallBlocks(`* * *\n\n    ${F}homelab-firewall\n    A\n    ${F}\n`), []);
 		const nested = `1. eins\n   - zwei\n\n     ${F}homelab-firewall\n     A\n     ${F}\n\n   ${F}homelab-firewall\n   B\n   ${F}\n`;
 		assert.deepEqual(findFirewallBlocks(nested).map((b) => b.source), ["A", "B"]);
+		const wide = `-   Punkt\n\n      ${F}homelab-firewall\n      A\n      ${F}\n\n1. eins\n  läuft weiter\n\n    ${F}homelab-firewall\n    B\n    ${F}\n`;
+		assert.deepEqual(findFirewallBlocks(wide).map((b) => b.source), ["A", "B"]);
 	});
 
 	test("collects rules, flags duplicates across notes", () => {

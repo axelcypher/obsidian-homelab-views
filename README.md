@@ -651,12 +651,14 @@ For the song texts of the project Raptured Drum (Suno). Nine cards, one lyrics t
   stay in the block as written, the card lists the entries as problems.
 - **`annotationen`** (code block, YAML, created under `## Anmerkungen` at the end of the note on the first
   change): `anmerkungen` (list: `id`, `zeile` = the line as the card shows it, `nr` = which occurrence of
-  that line, default 1, `stelle` = marked passage, missing = whole line, `treffer` = which occurrence of
-  the passage in the line, `art` kommentar/vorschlag, `notiz`, `ersatz`, `status`
+  that line, default 1, 0 = the line was struck, `stelle` = marked passage, missing = whole line, `treffer` = which occurrence of
+  the passage in the line, `bis` = last line of a Stilmittel over several lines, `bis-nr` = which line with
+  that text from `zeile` on, default 1, `art` kommentar/vorschlag/stilmittel, `notiz`, `ersatz`, `status`
   offen/übernommen/erledigt/verworfen, `datum`, `von`), `gliederung` (`zeile` = first line of the stanza,
   `teil`, empty = no section) and `reime` (`zeile`, `reim` = letter or `-`); without `nr` a manual
-  setting applies to every occurrence of the line. If a line changed, an annotation is found by its
-  passage; if that is gone too, the list says so. The block itself shows a short summary.
+  setting applies to every occurrence of the line, one with `nr` only to that one (and wins there); a click
+  in the card changes the setting that applies to the clicked line. If a line changed, an annotation is found by its
+  passage; if that is gone too, the list says so. YAML comments stay, but may move above their key. The block itself shows a short summary.
 
 Both blocks re-render when the note (or the linked lyrics or persona note) changes.
 

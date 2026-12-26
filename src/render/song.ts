@@ -927,7 +927,7 @@ function annotationList(parent: HTMLElement, notes: LyricsNotes, view: Annotated
 		const meta = el(row, "div", "hv-lyr-note-meta");
 		const where = a.stelle ? `Zeile „${a.zeile}“${a.nr ? ` (${a.nr}.)` : ""}` : a.nr ? `${a.nr}. Vorkommen` : "";
 		const bits = [where, a.status !== "offen" ? STATE_LABEL[a.status] : "", a.datum ? showDateShort(a.datum) : "", a.von ? `von ${a.von}` : ""].filter(Boolean);
-		if (view.orphans.includes(a.id)) bits.unshift("Zeile steht nicht mehr im Text");
+		if (view.orphans.includes(a.id)) bits.unshift(a.nr === 0 ? "Zeile wurde gestrichen" : "Zeile steht nicht mehr im Text");
 		txt(meta, bits.join(" · "));
 		row.addEventListener("mouseenter", () => hot(a.id, true));
 		row.addEventListener("mouseleave", () => hot(a.id, false));

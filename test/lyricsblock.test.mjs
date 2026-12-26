@@ -72,3 +72,24 @@ test("suno: prompt fields", () => {
 	assert.equal(issues.length, 0);
 	assert.equal(c.parseSuno({ style: "s", "text-stand": "foo" }).issues.length, 1);
 });
+
+test("YAML: comments are found, a # inside a text is none", () => {
+	const src = `a: 1 # one
+b: "x # no" # two
+c: 'it''s # no'
+d: |- # three
+  # no
+  text
+
+  - # no
+e:
+  - f: |
+      # no
+    g: h#no
+  # four
+  - "runs on
+    # no" # five
+i: [1, 2] # six
+j: don't # seven`;
+	assert.deepEqual(c.yamlComments(src), ["# one", "# two", "# three", "# four", "# five", "# six", "# seven"]);
+});

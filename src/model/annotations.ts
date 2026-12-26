@@ -21,7 +21,7 @@ export interface Annotation extends Kept {
 	id: string;
 	/** The sung line as the lyrics card shows it (without metatags) */
 	zeile: string;
-	/** Which occurrence of that line in the song (from 1; default 1) */
+	/** Which occurrence of that line in the song (from 1; default 1); 0 = the line was struck */
 	nr?: number;
 	/** The marked passage of the line; the whole line when missing */
 	stelle?: string;
@@ -36,6 +36,8 @@ export interface Annotation extends Kept {
 	typ?: string;
 	/** Stilmittel over several lines: the last line (text), from `zeile` on */
 	bis?: string;
+	/** Which line with the text `bis`, counted from `zeile` on (YAML: bis-nr; default 1) */
+	bisNr?: number;
 	datum?: string;
 	/** Who wrote it, when not Tobias (e.g. claude) */
 	von?: string;
@@ -119,6 +121,8 @@ const pos = (v: unknown): number | undefined => {
 	const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : NaN;
 	return Number.isInteger(n) && n >= 1 ? n : undefined;
 };
+/** An occurrence of a line; 0 = the line was struck, the entry belongs to no line any more. */
+const occurrence = (v: unknown): number | undefined => (v === 0 || str(v)?.trim() === "0" ? 0 : pos(v));
 
 const others = (item: Raw, ...known: string[]): Kept => {
 	const rest = Object.fromEntries(Object.entries(item).filter(([k]) => !known.includes(k)));
@@ -166,9 +170,9 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		let id = str(item.id)?.trim() || "";
 		if (!id || used.has(id)) id = nextId({ ...EMPTY_NOTES, anmerkungen: notes.anmerkungen }, used);
 		used.add(id);
-		const a: Annotation = { id, zeile: str(item.zeile)!.trim(), art, status, ...others(item, "id", "zeile", "nr", "stelle", "treffer", "bis", "art", "typ", "notiz", "ersatz", "status", "datum", "von") };
-		const nr = pos(item.nr);
-		if (nr && nr > 1) a.nr = nr;
+		const a: Annotation = { id, zeile: str(item.zeile)!.trim(), art, status, ...others(item, "id", "zeile", "nr", "stelle", "treffer", "bis", "bis-nr", "art", "typ", "notiz", "ersatz", "status", "datum", "von") };
+		const nr = occurrence(item.nr);
+		if (nr !== undefined && nr !== 1) a.nr = nr;
 		const stelle = str(item.stelle);
 		if (stelle?.trim()) a.stelle = stelle;
 		const treffer = pos(item.treffer);
@@ -177,6 +181,8 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 			const v = str(item[k]);
 			if (v !== undefined && v !== "") a[k] = v;
 		}
+		const bisNr = pos(item["bis-nr"]);
+		if (a.bis && bisNr && bisNr > 1) a.bisNr = bisNr;
 		// An empty replacement is a suggestion to strike the passage.
 		if (art === "vorschlag" && item.ersatz === "") a.ersatz = "";
 		if (art === "stilmittel") a.status = "offen";
@@ -191,8 +197,8 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 			return;
 		}
 		const o: SectionOverride = { zeile: str(item.zeile)!.trim(), teil: (str(item.teil) ?? "").trim(), ...others(item, "zeile", "nr", "teil", "vorher") };
-		const nr = pos(item.nr);
-		if (nr) o.nr = nr;
+		const nr = occurrence(item.nr);
+		if (nr !== undefined) o.nr = nr;
 		const vorher = item.vorher;
 		if (Array.isArray(vorher)) o.vorher = vorher.map((x) => String(x ?? "").trim()).filter(Boolean);
 		else if (typeof vorher === "string") o.vorher = vorher.split(",").map((x) => x.trim()).filter(Boolean);
@@ -206,8 +212,8 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 			return;
 		}
 		const o: RhymeOverride = { zeile: str(item.zeile)!.trim(), reim, ...others(item, "zeile", "nr", "reim") };
-		const nr = pos(item.nr);
-		if (nr) o.nr = nr;
+		const nr = occurrence(item.nr);
+		if (nr !== undefined) o.nr = nr;
 		notes.reime.push(o);
 	});
 	const groupIds = new Set<string>();
@@ -238,8 +244,8 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 				return;
 			}
 			const p: Passage = { zeile: str(st.zeile)!.trim(), stelle: str(st.stelle)!, ...others(st, "zeile", "nr", "stelle", "treffer") };
-			const nr = pos(st.nr);
-			if (nr && nr > 1) p.nr = nr;
+			const nr = occurrence(st.nr);
+			if (nr !== undefined && nr !== 1) p.nr = nr;
 			const t = pos(st.treffer);
 			if (t && t > 1) p.treffer = t;
 			g.stellen.push(p);
@@ -260,8 +266,8 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		const o: StressOverride = { zeile: str(item.zeile)!.trim(), ...others(item, "zeile", "nr", "muster", "silben", "von") };
 		if (muster) o.muster = muster.toLowerCase();
 		if (silben.length) o.silben = silben;
-		const nr = pos(item.nr);
-		if (nr) o.nr = nr;
+		const nr = occurrence(item.nr);
+		if (nr !== undefined) o.nr = nr;
 		const von = str(item.von)?.trim();
 		if (von) o.von = von;
 		notes.betonung.push(o);
@@ -280,10 +286,11 @@ export function lyricsNotesData(n: LyricsNotes): Record<string, unknown> {
 	if (n.anmerkungen.length)
 		out.anmerkungen = n.anmerkungen.map((a) => {
 			const o: Record<string, unknown> = { id: a.id, zeile: a.zeile };
-			if (a.nr && a.nr > 1) o.nr = a.nr;
+			if (a.nr !== undefined && a.nr !== 1) o.nr = a.nr;
 			if (a.stelle) o.stelle = a.stelle;
 			if (a.stelle && a.treffer && a.treffer > 1) o.treffer = a.treffer;
 			if (a.bis) o.bis = a.bis;
+			if (a.bis && a.bisNr && a.bisNr > 1) o["bis-nr"] = a.bisNr;
 			o.art = a.art;
 			if (a.typ) o.typ = a.typ;
 			if (a.notiz) o.notiz = a.notiz;
@@ -294,11 +301,11 @@ export function lyricsNotesData(n: LyricsNotes): Record<string, unknown> {
 			return { ...o, ...a.rest };
 		});
 	if (n.gliederung.length)
-		out.gliederung = n.gliederung.map((o) => ({ zeile: o.zeile, ...(o.nr ? { nr: o.nr } : {}), teil: o.teil, ...(o.vorher ? { vorher: o.vorher } : {}), ...o.rest }));
-	if (n.reime.length) out.reime = n.reime.map((o) => ({ zeile: o.zeile, ...(o.nr ? { nr: o.nr } : {}), reim: o.reim, ...o.rest }));
+		out.gliederung = n.gliederung.map((o) => ({ zeile: o.zeile, ...(o.nr !== undefined ? { nr: o.nr } : {}), teil: o.teil, ...(o.vorher ? { vorher: o.vorher } : {}), ...o.rest }));
+	if (n.reime.length) out.reime = n.reime.map((o) => ({ zeile: o.zeile, ...(o.nr !== undefined ? { nr: o.nr } : {}), reim: o.reim, ...o.rest }));
 	const passage = (p: Passage) => {
 		const o: Record<string, unknown> = { zeile: p.zeile };
-		if (p.nr && p.nr > 1) o.nr = p.nr;
+		if (p.nr !== undefined && p.nr !== 1) o.nr = p.nr;
 		o.stelle = p.stelle;
 		if (p.treffer && p.treffer > 1) o.treffer = p.treffer;
 		return { ...o, ...p.rest };
@@ -314,7 +321,7 @@ export function lyricsNotesData(n: LyricsNotes): Record<string, unknown> {
 	if (n.betonung.length)
 		out.betonung = n.betonung.map((b) => {
 			const o: Record<string, unknown> = { zeile: b.zeile };
-			if (b.nr) o.nr = b.nr;
+			if (b.nr !== undefined) o.nr = b.nr;
 			if (b.silben?.length) o.silben = b.silben;
 			if (b.muster) o.muster = b.muster;
 			if (b.von) o.von = b.von;
@@ -441,12 +448,12 @@ export interface Anchor {
 
 /**
  * Finds the line of an annotation: its line text and occurrence; when the line text has
- * changed, the first line that still holds the passage. A later occurrence (nr > 1) that is gone
- * is not guessed: the passage would turn up in another verse. Undefined = not found any more.
+ * changed, the first line that still holds the passage. Undefined = not found any more, or struck (nr 0).
  */
 export function anchorOf(lines: SongLine[], a: Pick<Annotation, "zeile" | "nr" | "stelle" | "treffer">): Anchor | undefined {
+	if (a.nr === 0) return undefined;
 	let idx = linesFor(lines, a.zeile, a.nr ?? 1)[0];
-	if (idx === undefined && a.stelle && (a.nr ?? 1) === 1) idx = lines.findIndex((l) => l.text.includes(a.stelle!));
+	if (idx === undefined && a.stelle) idx = lines.findIndex((l) => l.text.includes(a.stelle!));
 	if (idx === undefined || idx < 0) return undefined;
 	const text = lines[idx].text;
 	if (a.stelle) {
@@ -455,6 +462,39 @@ export function anchorOf(lines: SongLine[], a: Pick<Annotation, "zeile" | "nr" |
 		if (first >= 0) return { line: idx, start: first, end: first + a.stelle.length, whole: false };
 	}
 	return { line: idx, start: 0, end: text.length, whole: true };
+}
+
+/** The last line of a range that starts at line `from`: the `bisNr`-th line from there that reads `bis`. */
+function rangeEnd(lines: SongLine[], from: number, a: Pick<Annotation, "bis" | "bisNr">): number | undefined {
+	const ends = lines.flatMap((l, i) => (i >= from && l.text === a.bis ? [i] : []));
+	return ends[(a.bisNr ?? 1) - 1];
+}
+
+/** `bis` and `bisNr` for a range from one line to another. */
+function rangeTo(lines: SongLine[], from: number, to: number): Pick<Annotation, "bis" | "bisNr"> {
+	const bis = lines[to].text;
+	const nr = lines.slice(from, to + 1).filter((l) => l.text === bis).length;
+	return nr > 1 ? { bis, bisNr: nr } : { bis };
+}
+
+/** Manual settings in the order they apply: one for a single occurrence beats one for all. */
+const byScope = <T extends { nr?: number }>(list: T[]): T[] => [...list.filter((o) => o.nr === undefined), ...list.filter((o) => o.nr !== undefined)];
+
+/** The manual setting that applies to an occurrence of a line: its own, else the one for all. */
+export function settingFor<T extends { zeile: string; nr?: number }>(list: T[], zeile: string, nr?: number): T | undefined {
+	return list.find((o) => o.zeile === zeile && nr !== undefined && o.nr === nr) ?? list.find((o) => o.zeile === zeile && o.nr === undefined);
+}
+
+/**
+ * Replaces the setting that applies to an occurrence (undefined = removes it). A new one holds for every
+ * equal line, unless other occurrences have settings of their own.
+ */
+function putSetting<T extends { zeile: string; nr?: number }>(list: T[], zeile: string, nr: number | undefined, value: Omit<T, "zeile" | "nr"> | undefined): T[] {
+	const old = settingFor(list, zeile, nr);
+	const single = old ? old.nr : list.some((o) => o.zeile === zeile && o.nr) ? nr : undefined;
+	const next = value && ({ zeile, ...(single !== undefined ? { nr: single } : {}), ...value } as T);
+	if (!old) return next ? [...list, next] : list;
+	return list.flatMap((o) => (o !== old ? [o] : next ? [next] : []));
 }
 
 /**
@@ -554,12 +594,12 @@ export function annotateLyrics(text: string, notes: LyricsNotes = EMPTY_NOTES): 
 	const lines = songLines(structure);
 	const analysis = lyricsAnalysis(structure.stanzas.map((st) => st.lines.map((l) => l.text).join("\n")));
 	const rhymeOf = new Map<number, string>();
-	for (const o of notes.reime) for (const i of linesFor(lines, o.zeile, o.nr)) rhymeOf.set(i, o.reim);
+	for (const o of byScope(notes.reime)) for (const i of linesFor(lines, o.zeile, o.nr)) rhymeOf.set(i, o.reim);
 	const sectionOf = new Map<number, SectionOverride>();
-	for (const o of notes.gliederung) for (const i of linesFor(lines, o.zeile, o.nr)) sectionOf.set(i, o);
+	for (const o of byScope(notes.gliederung)) for (const i of linesFor(lines, o.zeile, o.nr)) sectionOf.set(i, o);
 	const stressOf = new Map<number, string>();
 	const splitsOf = new Map<number, string[]>();
-	for (const o of notes.betonung)
+	for (const o of byScope(notes.betonung))
 		for (const i of linesFor(lines, o.zeile, o.nr)) {
 			if (o.muster) stressOf.set(i, o.muster);
 			if (o.silben?.length) splitsOf.set(i, o.silben);
@@ -577,8 +617,7 @@ export function annotateLyrics(text: string, notes: LyricsNotes = EMPTY_NOTES): 
 		if (a.art === "stilmittel") {
 			let to = at.line;
 			if (a.bis) {
-				const end = lines.findIndex((l, i) => i >= at.line && l.text === a.bis);
-				if (end >= 0) to = end;
+				to = rangeEnd(lines, at.line, a) ?? to;
 			}
 			devices.push(to === at.line && !at.whole ? { id: a.id, from: at.line, to, start: at.start, end: at.end } : { id: a.id, from: at.line, to });
 			continue;
@@ -710,7 +749,7 @@ export function newAnnotation(
 ): Annotation {
 	const l = lines[index];
 	if (toIndex !== undefined && toIndex > index && lines[toIndex]) {
-		const a: Annotation = { id: nextId(notes), zeile: l.text, art, status: "offen", bis: lines[toIndex].text };
+		const a: Annotation = { id: nextId(notes), zeile: l.text, art, status: "offen", ...rangeTo(lines, index, toIndex) };
 		if (l.nr > 1) a.nr = l.nr;
 		if (fields.typ?.trim()) a.typ = fields.typ.trim();
 		if (fields.notiz?.trim()) a.notiz = fields.notiz.trim();
@@ -741,39 +780,37 @@ export function newAnnotation(
  * Sets (or with undefined removes) the manual section of the stanza that starts with this line;
  * `vorher` are the sections without sung lines before it (undefined = from the metatags).
  */
-export function setSection(notes: LyricsNotes, zeile: string, teil: string | undefined, vorher?: string[]): LyricsNotes {
-	const gliederung = notes.gliederung.filter((o) => o.zeile !== zeile);
-	if (teil !== undefined) gliederung.push({ zeile, teil: teil.trim(), ...(vorher ? { vorher: vorher.map((x) => x.trim()).filter(Boolean) } : {}) });
-	return { ...notes, gliederung };
+export function setSection(notes: LyricsNotes, zeile: string, teil: string | undefined, vorher?: string[], nr?: number): LyricsNotes {
+	const rest = settingFor(notes.gliederung, zeile, nr)?.rest;
+	const value = teil === undefined ? undefined : { teil: teil.trim(), ...(vorher ? { vorher: vorher.map((x) => x.trim()).filter(Boolean) } : {}), ...(rest ? { rest } : {}) };
+	return { ...notes, gliederung: putSetting(notes.gliederung, zeile, nr, value) };
 }
 
-/** Sets (or with undefined removes) the manual rhyme letter of a line. */
-export function setRhyme(notes: LyricsNotes, zeile: string, reim: string | undefined): LyricsNotes {
-	const reime = notes.reime.filter((o) => o.zeile !== zeile);
-	if (reim !== undefined) reime.push({ zeile, reim: rhymeLetter(reim) || "-" });
-	return { ...notes, reime };
+/** Sets (or with undefined removes) the manual rhyme letter of a line; `nr` = the occurrence that was clicked. */
+export function setRhyme(notes: LyricsNotes, zeile: string, reim: string | undefined, nr?: number): LyricsNotes {
+	const rest = settingFor(notes.reime, zeile, nr)?.rest;
+	const value = reim === undefined ? undefined : { reim: rhymeLetter(reim) || "-", ...(rest ? { rest } : {}) };
+	return { ...notes, reime: putSetting(notes.reime, zeile, nr, value) };
 }
 
-/** Sets (or with undefined removes) the stress pattern of a line (every occurrence); syllables split by hand stay. */
-export function setStress(notes: LyricsNotes, zeile: string, muster: string | undefined): LyricsNotes {
-	const old = notes.betonung.find((o) => o.zeile === zeile);
-	return setLineStress(notes, zeile, muster, old?.silben);
+/** Sets (or with undefined removes) the stress pattern of a line; syllables split by hand stay. */
+export function setStress(notes: LyricsNotes, zeile: string, muster: string | undefined, nr?: number): LyricsNotes {
+	return setLineStress(notes, zeile, muster, settingFor(notes.betonung, zeile, nr)?.silben, nr);
 }
 
 /** Sets the stress pattern and the syllables split by hand of a line; nothing left = entry removed. */
-export function setLineStress(notes: LyricsNotes, zeile: string, muster: string | undefined, silben: string[] | undefined): LyricsNotes {
-	const old = notes.betonung.find((o) => o.zeile === zeile);
-	const betonung = notes.betonung.filter((o) => o.zeile !== zeile);
+export function setLineStress(notes: LyricsNotes, zeile: string, muster: string | undefined, silben: string[] | undefined, nr?: number): LyricsNotes {
+	const old = settingFor(notes.betonung, zeile, nr);
+	let value: Omit<StressOverride, "zeile" | "nr"> | undefined;
 	if (muster !== undefined || silben?.length) {
-		const o: StressOverride = { zeile };
-		if (old?.nr) o.nr = old.nr;
+		const o: Omit<StressOverride, "zeile" | "nr"> = {};
 		if (silben?.length) o.silben = silben;
 		if (muster !== undefined) o.muster = muster;
 		if (old?.von) o.von = old.von;
 		if (old?.rest) o.rest = old.rest;
-		betonung.push(o);
+		value = o;
 	}
-	return { ...notes, betonung };
+	return { ...notes, betonung: putSetting(notes.betonung, zeile, nr, value) };
 }
 
 /**
@@ -888,72 +925,69 @@ export function acceptSuggestion(
 	let rs = cl.toRaw[anchor.start];
 	let re = cl.toRaw[anchor.end - 1] + 1;
 	for (let k = rs; k < re; k++) if (cl.tag[k]) return { error: "Die Stelle enthält einen Metatag; bitte im Text selbst ändern." };
-	const ersatz = a.ersatz.replace(/\s*\n\s*/g, " ");
-	if (!ersatz.trim()) {
-		// Struck: one of the two spaces around the passage goes with it, an empty line as a whole.
+	const ersatz = a.ersatz.trim() ? a.ersatz.replace(/\s*\n\s*/g, " ") : "";
+	if (!ersatz) {
+		// Struck: one of the two spaces around the passage goes with it, but not the one behind a metatag.
 		if (raw[re] === " " && (rs === 0 || raw[rs - 1] === " ")) re++;
-		else if ((re === raw.length || /[,.;:!?…]/.test(raw[re])) && raw[rs - 1] === " ") rs--;
+		else if ((re === raw.length || /[,.;:!?…)}"”“»«’']/.test(raw[re])) && raw[rs - 1] === " " && !/\]\s*$/.test(raw.slice(0, rs))) rs--;
 	}
-	const written = raw.slice(0, rs) + ersatz + raw.slice(re);
-	// A struck line goes with its time; a metatag beside it stays.
-	const sung = written.replace(/^(?:\s*\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+/, "").trim();
-	srcLines.splice(at, 1, ...(sung ? [written] : []));
+	let written = raw.slice(0, rs) + ersatz + raw.slice(re);
+	// Without words left, the time goes too; a metatag stays.
+	if (!cleanLine(written).clean.trim()) written = written.replace(/\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]\s*/g, "").trim();
+	srcLines.splice(at, 1, ...(written.trim() ? [written] : []));
 	const next = srcLines.join("\n");
 	const after = songLines(lyricsStructure(next));
 	/** The changed line is no longer sung (struck, or only a metatag is left): the lines below move up. */
 	const gone = after.length < lines.length;
-	// Follow the changed line: references by position before → text and occurrence after.
-	const moved = (zeile: string, nr: number | undefined): { zeile: string; nr?: number } => {
-		const idx = linesFor(lines, zeile, nr ?? 1)[0];
-		if (idx === undefined) return { zeile, nr };
-		// What sat on the struck line is orphaned; without an occurrence it would move to the next equal line.
-		if (gone && idx === anchor.line) return { zeile, nr: Math.max(2, linesFor(after, zeile).length + 1) };
-		const l = after[gone && idx > anchor.line ? idx - 1 : idx];
-		if (!l) return { zeile, nr };
-		return l.nr > 1 ? { zeile: l.text, nr: l.nr } : { zeile: l.text };
-	};
 	const changed = lines[anchor.line].text;
-	const newText = (gone ? undefined : after[anchor.line]?.text) ?? changed;
-	const anmerkungen = notes.anmerkungen.map((x) => {
-		if (x.id === id) return { ...x, status: "übernommen" as const, ...(datum ? { datum } : {}) };
-		if (x.status !== "offen") return x;
-		const m = moved(x.zeile, x.nr);
-		const y: Annotation = { ...x, zeile: m.zeile };
-		if (m.nr) y.nr = m.nr;
-		else delete y.nr;
-		if (y.bis === changed) y.bis = newText;
+	/** Where a line stands afterwards; undefined for the struck one */
+	const place = (i: number): number | undefined => (!gone || i < anchor.line ? i : i > anchor.line ? i - 1 : undefined);
+
+	// References follow their line: found by position before, named by text and occurrence after.
+	const follow = <T extends { zeile: string; nr?: number }>(x: T): T => {
+		const i = linesFor(lines, x.zeile, x.nr ?? 1)[0];
+		if (i === undefined) return x;
+		const to = place(i);
+		if (to === undefined) return { ...x, nr: 0 };
+		const y = { ...x, zeile: after[to].text, nr: after[to].nr };
+		if (y.nr === 1) delete (y as { nr?: number }).nr;
 		return y;
+	};
+	/** A closed note keeps the words it was about; another equal line must not take its place. */
+	const settle = (x: Annotation): Annotation => {
+		if (linesFor(lines, x.zeile, x.nr ?? 1)[0] !== anchor.line) return follow(x);
+		return linesFor(after, x.zeile, x.nr ?? 1).length ? { ...x, nr: 0 } : x;
+	};
+	const anmerkungen = notes.anmerkungen.map((x) => {
+		if (x.id === id) return { ...settle(x), status: "übernommen" as const, ...(datum ? { datum } : {}) };
+		if (x.status !== "offen") return settle(x);
+		const y = follow(x);
+		const from = x.bis ? anchorOf(lines, x)?.line : undefined;
+		const end = from === undefined ? undefined : rangeEnd(lines, from, x);
+		const start = from === undefined ? undefined : place(from);
+		if (end === undefined || start === undefined) return y;
+		// A range whose last line is struck ends with the line before.
+		const to = place(end) ?? end - 1;
+		delete y.bis;
+		delete y.bisNr;
+		return to > start ? { ...y, ...rangeTo(after, start, to) } : y;
 	});
-	const klang = notes.klang.map((g) => ({
-		...g,
-		stellen: g.stellen.map((p) => {
-			const m = moved(p.zeile, p.nr);
-			const y: Passage = { ...p, zeile: m.zeile };
-			if (m.nr) y.nr = m.nr;
-			else delete y.nr;
-			return y;
-		}),
-	}));
+	const klang = notes.klang.map((g) => ({ ...g, stellen: g.stellen.map(follow) }));
 	// Manual settings: one with an occurrence follows its line; one for all occurrences
 	// of the old text gets a twin for the new text.
-	const follow = <T extends { zeile: string; nr?: number }>(list: T[]): T[] => {
-		const out: T[] = [];
-		for (const o of list) {
+	const settings = <T extends { zeile: string; nr?: number }>(list: T[]): T[] =>
+		list.flatMap((o) => {
 			if (o.nr !== undefined) {
-				const m = moved(o.zeile, o.nr);
-				const y = { ...o, zeile: m.zeile } as T;
+				const y = follow(o);
 				// Without nr it would hold for every occurrence.
-				if (m.nr || m.zeile === o.zeile || linesFor(after, m.zeile).length > 1) y.nr = m.nr ?? 1;
-				else delete y.nr;
-				out.push(y);
-			} else {
-				out.push(o);
-				if (o.zeile === changed && newText !== changed && !list.some((p) => p.zeile === newText)) out.push({ ...o, zeile: newText });
+				if (y.nr === undefined && (y.zeile === o.zeile || linesFor(after, y.zeile).length > 1)) y.nr = 1;
+				return [y];
 			}
-		}
-		return out;
-	};
-	return { source: next, notes: { ...notes, anmerkungen, gliederung: follow(notes.gliederung), reime: follow(notes.reime), klang, betonung: follow(notes.betonung) } };
+			const line = after[anchor.line];
+			if (gone || o.zeile !== changed || line.text === changed || list.some((p) => p.zeile === line.text && p.nr === undefined)) return [o];
+			return [o, { ...o, zeile: line.text, ...(linesFor(after, line.text).length > 1 ? { nr: line.nr } : {}) }];
+		});
+	return { source: next, notes: { ...notes, anmerkungen, gliederung: settings(notes.gliederung), reime: settings(notes.reime), klang, betonung: settings(notes.betonung) } };
 }
 
 /* ----------------------------------------------------- code blocks in notes */
@@ -984,10 +1018,17 @@ export function codeBlockRanges(note: string, lang: string): { open: number; clo
 	return out;
 }
 
-/** The length a fence needs so that no line of the body closes it. */
-function fenceLength(body: string[], mark: string): number {
+/** A fence at least as long as `mark` that no line of the body closes. */
+function fenceFor(body: string[], mark: string): string {
 	const runs = body.map((l) => /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(l)?.[1] ?? "").filter((run) => run[0] === mark[0]);
-	return Math.max(mark.length, ...runs.map((run) => run.length + 1));
+	return mark[0].repeat(Math.max(mark.length, ...runs.map((run) => run.length + 1)));
+}
+
+/** The lines of a new code block; `pad` = its indentation (inside a list item). */
+export function codeBlock(lang: string, body: string, pad = ""): string[] {
+	const inner = body ? body.split("\n") : [];
+	const fence = fenceFor(inner, body.includes("```") ? "~~~~" : "```");
+	return [`${fence}${lang}`, ...inner, fence].map((l) => (l ? pad + l : l));
 }
 
 /**
@@ -1004,14 +1045,13 @@ export function setCodeBlock(note: string, lang: string, content: string, n = 0,
 		const lines = text.split("\n");
 		const inner = body ? body.split("\n") : [];
 		const [, pad, mark] = /^(\s*)(`{3,}|~{3,})/.exec(lines[r.open])!;
-		const longer = "".padEnd(fenceLength(inner, mark), mark[0]);
+		const longer = fenceFor(inner, mark);
 		lines[r.open] = pad + longer + lines[r.open].slice(pad.length + mark.length);
 		if (longer.length > mark.length) lines[r.close] = pad + longer;
-		lines.splice(r.open + 1, r.close - r.open - 1, ...inner);
+		lines.splice(r.open + 1, r.close - r.open - 1, ...inner.map((l) => (l ? pad + l : l)));
 		out = lines.join("\n");
 	} else {
-		const fence = body.includes("```") ? "~~~~" : "```";
-		const block = `${fence}${lang}\n${body}${body ? "\n" : ""}${fence}\n`;
+		const block = `${codeBlock(lang, body).join("\n")}\n`;
 		out = `${text.replace(/\s*$/, "")}\n\n${heading ? `${heading}\n\n` : ""}${block}`;
 	}
 	return eol === "\n" ? out : out.replace(/\n/g, eol);

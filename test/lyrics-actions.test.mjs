@@ -261,3 +261,19 @@ test("the note is gone when an action writes: a notice, nothing written", async 
 	assert.match(notices.join(), /nicht gefunden/);
 	assert.deepEqual(app.vault.writes, []);
 });
+
+test("a missing note gives one notice, a new block ends where it should", async () => {
+	for (const name of ["toPrompt", "exportLrc", "fromPrompt"]) {
+		const { app, actions } = open();
+		app.vault.files.delete(PATH);
+		notices.length = 0;
+		actions[name]();
+		await settled();
+		assert.equal(notices.length, 1, name);
+	}
+	const { app, actions, text } = open(note(suno("I walk\n```\n~~~~\nI dance", "generiert").replace(/^```(suno)?$/gm, "~~~~~$1"), lyrics(SUNG)));
+	actions.newTake();
+	await answer(app, "Aus Prompt, ohne Metatags", { Take: "" });
+	await settled();
+	assert.ok(text().includes("~~~~~lyrics\nI walk\n```\n~~~~\nI dance\n~~~~~\n"));
+});

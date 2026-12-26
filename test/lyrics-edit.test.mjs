@@ -157,16 +157,16 @@ describe("lyrics card: each action changes only its own block and only its own e
 		[
 			"section by hand, with parts before it",
 			(ed, app) => (ed.section(0, "Verse 1", false), save({ Teil: "Bridge: #1", "Davor, ohne Gesang (mehrere mit Komma)": "Intro, Solo" })(app)),
-			(d) => void (d.gliederung = [{ zeile: RAIN, teil: "Bridge: #1", vorher: ["Intro", "Solo"] }]),
+			(d) => d.gliederung.push({ zeile: RAIN, nr: 1, teil: "Bridge: #1", vorher: ["Intro", "Solo"] }), // the second one has its own section
 		],
 		[
 			"section by hand: parts before it that come from the metatags stay automatic",
 			(ed, app) => (ed.section(2, "Chorus", false, ["Solo"]), save({ Teil: "Refrain" })(app)),
-			(d) => void (d.gliederung = [{ zeile: RAIN, teil: "Refrain" }]),
+			(d) => void delete d.gliederung[0].vorher,
 		],
 		["section back to automatic", (ed, app) => (ed.section(2, "Refrain", true, ["Solo"], true), save({}, "Automatisch")(app)), (d) => void delete d.gliederung],
 		["rhyme letter by hand", (ed, app) => (ed.rhyme(3, "A", false), save({ Buchstabe: " b' " })(app)), (d) => d.reime.push({ zeile: YOU, reim: "B′" })],
-		["does not rhyme", (ed, app) => (ed.rhyme(1, "B", true), save({}, "Reimt nicht")(app)), (d) => void (d.reime = [{ zeile: DANCE, reim: "-" }])],
+		["does not rhyme", (ed, app) => (ed.rhyme(1, "B", true), save({}, "Reimt nicht")(app)), (d) => void (d.reime[0].reim = "-")],
 		["words into an existing sound group", (ed, app) => (ed.connect(3, ...span(YOU, "mein")), save({})(app)), (d) => d.klang[0].stellen.push({ zeile: YOU, stelle: "mein" })],
 		[
 			"words into a new sound group",
@@ -283,6 +283,43 @@ describe("lyrics card: data part", () => {
 		lyricsEditor(app, PATH, TEXT, { kind: "lyrics", block: 1 }).stress(1, 1, "x/");
 		await settled();
 		assert.equal(app.vault.text.get(PATH), note.replace("\n~~~~\n", "\n\n---\nbetonung:\n  - zeile: I dance\n    muster: xx\n~~~~\n"));
+	});
+});
+
+describe("lyrics card: one occurrence of a repeated line", () => {
+	const HEY = "Hey\nVerse\nHey\nEnd\nHey";
+	const act = async (data, click) => parts((await edit(block(HEY, stringifyYaml(data)), click, { shown: HEY })).block).data;
+	test("a click changes the setting of its own occurrence", async () => {
+		const reime = [{ zeile: "Hey", nr: 1, reim: "A" }, { zeile: "Hey", nr: 2, reim: "B" }];
+		const rhyme = (index, button, values) => (ed, app) => (ed.rhyme(index, "B", true), answer(app, button, values));
+		assert.deepEqual((await act({ reime }, rhyme(2, "Speichern", { Buchstabe: "C" }))).reime, [reime[0], { zeile: "Hey", nr: 2, reim: "C" }]);
+		assert.deepEqual((await act({ reime }, rhyme(0, "Automatisch"))).reime, [reime[1]]);
+		assert.deepEqual((await act({ reime }, rhyme(4, "Speichern", { Buchstabe: "C" }))).reime, [...reime, { zeile: "Hey", nr: 3, reim: "C" }]);
+		const betonung = [{ zeile: "Hey", nr: 1, muster: "x" }, { zeile: "Hey", nr: 3, muster: "x" }];
+		assert.deepEqual((await act({ betonung }, (ed) => ed.stress(4, 0, "x"))).betonung, [betonung[0]]);
+	});
+	test("an entry that is gone by the time of the click: a notice", async () => {
+		for (const click of [(ed) => ed.edit("a7"), (ed) => ed.setStatus("a7", "erledigt"), (ed) => ed.remove("a7"), (ed) => ed.sound("k7")]) {
+			notices.length = 0;
+			const { app } = await edit(TEXT, click);
+			assert.match(notices.join(), /Eintrag steht nicht mehr in der Notiz/);
+			assert.equal(app.dialogs.length, 0);
+		}
+	});
+	test("comments in the data part stay, once", async () => {
+		const src = block(TEXT, "# eigene Notiz\ntake: t1 # gut\nreime:\n  # erst mal\n  - zeile: I dance\n    reim: B");
+		const once = await edit(src, (ed) => ed.stress(1, 1, "x/"));
+		const twice = await edit(once.block, (ed) => ed.stress(1, 0, "x/"));
+		for (const { block: out } of [once, twice]) assert.deepEqual(out.match(/#.*/g), ["# eigene Notiz", "# gut", "# erst mal"]);
+		assert.equal(parts(twice.block).data.take, "t1");
+	});
+	test("a suno block inside a list item keeps its indentation", async () => {
+		const app = new App({ [PATH]: "- Song\n\n  ```suno\n  title: x\n  text: |\n    Hey\n  ```\n- mehr\n" });
+		lyricsEditor(app, PATH, "Hey", { kind: "prompt" }).annotate(0, 0, 3, "kommentar");
+		await answer(app, "Speichern", { Kommentar: "k" });
+		const out = app.vault.text.get(PATH);
+		assert.match(out, /^- Song\n\n {2}```suno\n {2}title: x\n {2}text: \|\n {4}Hey\n {2}anmerkungen:\n[^]*\n {2}```\n- mehr\n$/);
+		assert.ok(out.split("\n").slice(3, -3).every((l) => l.startsWith("  ")));
 	});
 });
 
