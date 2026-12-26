@@ -585,13 +585,23 @@ export function findFirewallBlocks(text: string): FencedBlock[] {
 	return findFencedBlocks(text).filter((b) => b.lang === "homelab-firewall");
 }
 
+/** The line with the tabs at its start (and behind list markers) as spaces, four columns each. */
+function expandTabs(line: string): string {
+	const lead = /^(?:\s*(?:[-*+]|\d{1,9}[.)])(?=\s))*\s*/.exec(line)![0];
+	if (!lead.includes("\t")) return line;
+	let out = "";
+	for (const c of lead) out += c === "\t" ? " ".repeat(4 - (out.length % 4)) : c;
+	return out + line.slice(lead.length);
+}
+
 /**
- * All fenced code blocks of a note's text, whatever their fence looks like (backticks or ~, three or
- * more), also inside list items. The source comes without the indentation of the fence, as Obsidian
+ * Fenced code blocks and headings of a note's text. Fences may be backticks or ~, three or more, also
+ * inside list items. The source of a block comes without the indentation of its fence, as Obsidian
  * passes it to the block.
  */
-export function findFencedBlocks(text: string): FencedBlock[] {
-	const out: FencedBlock[] = [];
+function scanNote(text: string): { blocks: FencedBlock[]; headings: string[] } {
+	const blocks: FencedBlock[] = [];
+	const headings: string[] = [];
 	const lines = text.split(/\r?\n/);
 	let i = 0;
 	// Skip frontmatter
@@ -599,34 +609,40 @@ export function findFencedBlocks(text: string): FencedBlock[] {
 		const end = lines.findIndex((l, j) => j > 0 && (l === "---" || l === "..."));
 		if (end > 0) i = end + 1;
 	}
-	let heading: string | undefined;
 	let inList = false;
 	for (; i < lines.length; i++) {
-		const l = lines[i];
-		const item = /^\s*(?:[-*+]|\d{1,9}[.)])\s/.test(l);
-		if (item) inList = true;
+		const l = expandTabs(lines[i]);
+		if (/^\s*(?:[-*+]|\d{1,9}[.)])\s/.test(l)) inList = true;
 		else if (/^\S/.test(l)) inList = false;
 		// Fence, maybe behind list markers; no backticks behind a backtick fence (that is inline code).
-		let fence = /^((?:\s*(?:[-*+]|\d{1,9}[.)])\s+)*\s*)(?:(`{3,})(?!.*`)|(~{3,}))\s*(\S*)/.exec(l);
+		const fence = /^((?:\s*(?:[-*+]|\d{1,9}[.)])\s+)*\s*)(?:(`{3,})(?!.*`)|(~{3,}))\s*(\S*)/.exec(l);
 		// Four spaces outside of a list are an indented code block, not a fence.
-		if (fence && !inList && fence[1].length > 3) fence = null;
-		if (fence) {
+		if (fence && (inList || fence[1].length < 4)) {
 			const indent = fence[1].length;
 			const mark = fence[2] ?? fence[3];
-			const lang = fence[4];
 			const start = i;
 			const body: string[] = [];
 			for (i++; i < lines.length; i++) {
-				const close = /^(\s*)(`{3,}|~{3,})\s*$/.exec(lines[i]);
+				const line = expandTabs(lines[i]);
+				const close = /^(\s*)(`{3,}|~{3,})\s*$/.exec(line);
 				if (close && close[1].length <= indent + 3 && close[2][0] === mark[0] && close[2].length >= mark.length) break;
-				const own = /^\s*/.exec(lines[i])![0].length;
-				body.push(lines[i].slice(Math.min(indent, own)));
+				if (inList && indent && /^\S/.test(line)) {
+					i--; // text at the start of the line ends the list item, and with it the block
+					break;
+				}
+				body.push(line.slice(Math.min(indent, /^\s*/.exec(line)![0].length)));
 			}
-			out.push({ lang, line: start + 1, heading, source: body.join("\n") });
+			blocks.push({ lang: fence[4], line: start + 1, heading: headings[headings.length - 1], source: body.join("\n") });
 			continue;
 		}
 		const h = /^#{1,6}\s+(.*?)(?:\s+#+)?\s*$/.exec(l);
-		if (h && h[1]) heading = h[1];
+		if (h && h[1]) headings.push(h[1]);
 	}
-	return out;
+	return { blocks, headings };
 }
+
+/** All fenced code blocks of a note's text. */
+export const findFencedBlocks = (text: string): FencedBlock[] => scanNote(text).blocks;
+
+/** All headings of a note's text (without the #), none from inside code blocks. */
+export const findHeadings = (text: string): string[] => scanNote(text).headings;

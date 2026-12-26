@@ -169,6 +169,13 @@ touches: svc_minecraft
 		assert.deepEqual(found.map((b) => b.source), ["interface: WAN\n---\nA\n  B", "C"]);
 	});
 
+	test("an unclosed fence ends with its list item, tabs count as four columns, inline code hides no heading", () => {
+		const F = "```";
+		const text = `- ${F}bash\n  ls\n\n# Eins\n\n${F}homelab-firewall\nA\n${F}\n\nText\n\n\t${F}homelab-firewall\n\n${F}x${F} ist Text\n\n## Zwei\n\n- Punkt\n\t${F}homelab-firewall\n\tB\n\t\tC\n\t${F}\n`;
+		assert.deepEqual(findFirewallBlocks(text).map((b) => [b.heading, b.source]), [["Eins", "A"], ["Zwei", "B\n    C"]]);
+		assert.deepEqual(core.findHeadings(text), ["Eins", "Zwei"]);
+	});
+
 	test("collects rules, flags duplicates across notes", () => {
 		const rec = (path, line, source) => {
 			const b = block(source, false);

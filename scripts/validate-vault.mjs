@@ -12,18 +12,6 @@ import { pathToFileURL } from "node:url";
 const plugin = path.resolve(process.env.HV_PLUGIN ?? "obsidian-homelab-views");
 const { default: yaml } = await import(pathToFileURL(path.join(plugin, "node_modules/js-yaml/dist/js-yaml.mjs")).href);
 const core = await import(pathToFileURL(path.join(plugin, "build/test/core.mjs")).href);
-function headingsOf(text) {
-  const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, "");
-  const out = []; let fence = null;
-  for (const line of body.split(/\r?\n/)) {
-    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
-    if (f) { if (!fence) fence = f[1]; else if (f[1][0] === fence[0] && f[1].length >= fence.length) fence = null; continue; }
-    if (fence) continue;
-    const h = /^#{1,6}\s+(.*?)(?:\s+#+)?\s*$/.exec(line);
-    if (h && h[1]) out.push(h[1]);
-  }
-  return out;
-}
 const arg = process.argv[2];
 if (!arg) { console.error("Aufruf: HV_PLUGIN=<plugin> node validate_vault.mjs <vault-root|homelab-docs/docs> [--overlaps]"); process.exit(2); }
 const docs = arg.endsWith("homelab-docs/docs") ? arg : path.join(arg, "homelab-docs/docs");
@@ -37,7 +25,7 @@ const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })
     const t = fs.readFileSync(p, "utf8"); const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(t);
     let fm = null; try { fm = m ? yaml.load(m[1]) : null; } catch (err) { issues++; console.log("YAML", p, err.message); }
     // ha-Einträge verlinken auf Überschriften der Notiz (wie im metadataCache: außerhalb von Codeblöcken)
-    recs.push({ path: path.relative(root, p), frontmatter: fm, ...(fm && fm.ha !== undefined ? { headings: headingsOf(t) } : {}) });
+    recs.push({ path: path.relative(root, p), frontmatter: fm, ...(fm && fm.ha !== undefined ? { headings: core.findHeadings(t) } : {}) });
   } } };
 walk(docs);
 const idx = core.buildIndex(recs);
