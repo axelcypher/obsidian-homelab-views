@@ -609,15 +609,33 @@ function scanNote(text: string): { blocks: FencedBlock[]; headings: string[] } {
 		const end = lines.findIndex((l, j) => j > 0 && (l === "---" || l === "..."));
 		if (end > 0) i = end + 1;
 	}
-	let inList = false;
+	/** Where the text of the open list items starts, outer to inner */
+	let items: number[] = [];
+	const base = () => items[items.length - 1] ?? 0;
+	/** The line before is running text: a line further out may still continue it. */
+	let running = false;
 	for (; i < lines.length; i++) {
 		const l = expandTabs(lines[i]);
-		if (/^\s*(?:[-*+]|\d{1,9}[.)])\s/.test(l)) inList = true;
-		else if (/^\S/.test(l)) inList = false;
+		if (!l.trim()) running = false;
+		else {
+			const at = /^\s*/.exec(l)![0].length;
+			// Not a list: a line like "* * *", and what stands four spaces further in (indented code).
+			const inner = items.filter((x) => x <= at);
+			const markers = at - (inner[inner.length - 1] ?? 0) < 4 && !/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(l) ? /^(?:\s*(?:[-*+]|\d{1,9}[.)])(?=\s))*/.exec(l)![0] : "";
+			const own = markers || /^\s*(?:#{1,6}\s|`{3}|~{3}|>)/.test(l);
+			if (own || !running) items = inner;
+			for (const m of markers.matchAll(/[-*+]|\d{1,9}[.)]/g)) {
+				const text = m.index + m[0].length;
+				const gap = /^\s*/.exec(l.slice(text))![0].length;
+				// More than four spaces: the item starts with indented code.
+				items.push(text + (gap > 4 || !l.slice(text).trim() ? 1 : gap));
+			}
+			running = !/^\s*(?:#{1,6}\s|`{3}|~{3})/.test(l);
+		}
 		// Fence, maybe behind list markers; no backticks behind a backtick fence (that is inline code).
 		const fence = /^((?:\s*(?:[-*+]|\d{1,9}[.)])\s+)*\s*)(?:(`{3,})(?!.*`)|(~{3,}))\s*(\S*)/.exec(l);
-		// Four spaces outside of a list are an indented code block, not a fence.
-		if (fence && (inList || fence[1].length < 4)) {
+		// Four spaces further in than the text around are an indented code block, not a fence.
+		if (fence && fence[1].length - base() < 4) {
 			const indent = fence[1].length;
 			const mark = fence[2] ?? fence[3];
 			const start = i;
@@ -626,8 +644,8 @@ function scanNote(text: string): { blocks: FencedBlock[]; headings: string[] } {
 				const line = expandTabs(lines[i]);
 				const close = /^(\s*)(`{3,}|~{3,})\s*$/.exec(line);
 				if (close && close[1].length <= indent + 3 && close[2][0] === mark[0] && close[2].length >= mark.length) break;
-				if (inList && indent && /^\S/.test(line)) {
-					i--; // text at the start of the line ends the list item, and with it the block
+				if (line.trim() && /^\s*/.exec(line)![0].length < base()) {
+					i--; // text further out ends the list item, and with it the block
 					break;
 				}
 				body.push(line.slice(Math.min(indent, /^\s*/.exec(line)![0].length)));

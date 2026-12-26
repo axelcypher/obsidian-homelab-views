@@ -74,9 +74,9 @@ export class FirewallStore extends Events {
 		const generation = this.generation;
 		for (const file of vault.getMarkdownFiles()) {
 			if (isPrivatePath(file.path) || !inFolder(file.path, folder) || this.signatures.has(file.path)) continue;
-			// Only notes with fenced code blocks can hold a homelab-firewall block
+			// Only notes with fenced code blocks can hold a homelab-firewall block, maybe inside a list
 			const sections = metadataCache.getFileCache(file)?.sections;
-			if (sections && !sections.some((s) => s.type === "code")) continue;
+			if (sections && !sections.some((s) => s.type === "code" || s.type === "list")) continue;
 			try {
 				const text = await vault.cachedRead(file);
 				if (generation !== this.generation) return;

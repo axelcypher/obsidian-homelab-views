@@ -1,4 +1,4 @@
-import { Keymap, MarkdownRenderChild, Platform, Plugin, TFile, debounce, parseYaml, setIcon } from "obsidian";
+import { Keymap, MarkdownRenderChild, Notice, Platform, Plugin, TFile, debounce, parseYaml, setIcon } from "obsidian";
 import { HomelabStore } from "./store";
 import { CardInjector, remeasureSection } from "./inject";
 import { DEFAULT_SETTINGS, HomelabViewsSettingTab, HomelabViewsSettings, cardPosition } from "./settings";
@@ -784,7 +784,7 @@ class SongBlock extends MarkdownRenderChild {
 					if (!(f instanceof TFile) || isPrivatePath(f.path)) return;
 					void this.plugin.app.fileManager.processFrontMatter(f, (fm: Record<string, unknown>) => {
 						toggleRc(fm);
-					});
+					}).catch((e: unknown) => void new Notice(`Trackliste: ${e instanceof Error ? e.message : String(e)}`));
 				},
 			},
 		);

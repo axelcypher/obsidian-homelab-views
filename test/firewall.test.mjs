@@ -176,6 +176,17 @@ touches: svc_minecraft
 		assert.deepEqual(core.findHeadings(text), ["Eins", "Zwei"]);
 	});
 
+	test("a fence below a list belongs to the item only when it is indented like its text", () => {
+		const F = "```";
+		const after = `- Punkt\n\n ${F}homelab-firewall\nA\n${F}\n\n# Eins\n\n${F}homelab-firewall\nB\n${F}\n`;
+		assert.deepEqual(findFirewallBlocks(after).map((b) => b.source), ["A", "B"]);
+		assert.deepEqual(findFirewallBlocks(`* * *\n\n    ${F}homelab-firewall\n    A\n    ${F}\n`), []);
+		const nested = `1. eins\n   - zwei\n\n     ${F}homelab-firewall\n     A\n     ${F}\n\n   ${F}homelab-firewall\n   B\n   ${F}\n`;
+		assert.deepEqual(findFirewallBlocks(nested).map((b) => b.source), ["A", "B"]);
+		const wide = `-   Punkt\n\n      ${F}homelab-firewall\n      A\n      ${F}\n\n1. eins\n  läuft weiter\n\n    ${F}homelab-firewall\n    B\n    ${F}\n`;
+		assert.deepEqual(findFirewallBlocks(wide).map((b) => b.source), ["A", "B"]);
+	});
+
 	test("collects rules, flags duplicates across notes", () => {
 		const rec = (path, line, source) => {
 			const b = block(source, false);

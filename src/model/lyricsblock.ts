@@ -269,10 +269,52 @@ export function diffLyrics(prompt: string, sung: string): LyricsDiff {
 
 /* ------------------------------------------------------- YAML: one key */
 
+/** The comments of a YAML text (whole lines and behind values), without the ones inside texts. */
+export function yamlComments(src: string): string[] {
+	const out: string[] = [];
+	/** Column of the key whose block text (| or >) runs */
+	let block = -1;
+	/** Quote of a text that runs over several lines */
+	let quote = "";
+	const closing = (q: string) => (q === '"' ? /^(?:\\.|[^"\\])*"/ : /^(?:''|[^'])*'(?!')/);
+	for (const l of src.split("\n")) {
+		const at = l.length - l.trimStart().length;
+		if (block >= 0) {
+			if (!l.trim() || at > block) continue;
+			block = -1;
+		}
+		let value: string;
+		if (quote) value = l;
+		else {
+			if (l.trimStart().startsWith("#")) {
+				out.push(l.trim());
+				continue;
+			}
+			const m = /^(\s*(?:-\s+)*)((?:"[^"]*"|'[^']*'|[^\s"'#:][^:]*):(?=\s|$)\s*)?(.*)$/.exec(l)!;
+			value = m[3];
+			if (/^[|>][-+\d]*\s*(#.*)?$/.test(value)) block = m[2] ? m[1].length : m[1].trimEnd().length - 1;
+			if (/^["']/.test(value)) {
+				quote = value[0];
+				value = value.slice(1);
+			}
+		}
+		if (quote) {
+			const end = closing(quote).exec(value);
+			if (!end) continue;
+			value = value.slice(end[0].length);
+			quote = "";
+		} else if (/^[[{].*["']/.test(value)) continue; // a list with quoted texts: # may be part of them
+		const c = /(?:^|\s)(#.*)$/.exec(value.replace(/^(.*?)(^|\s)#/, (_a, head: string, gap: string) => " ".repeat(head.length) + gap + "#"));
+		if (c) out.push(c[1].trim());
+	}
+	return out;
+}
+
 /**
  * Replaces one top-level key of a YAML text with `chunk` (its full serialisation, e.g.
  * "text: |-\n  …\n"), or removes it when chunk is undefined; a missing key is appended.
- * Everything else, comments and formatting included, stays as written.
+ * Everything else, comments and formatting included, stays as written; comments inside the old
+ * value move above the key.
  */
 export function replaceTopKey(src: string, key: string, chunk: string | undefined): string {
 	const lines = src.replace(/\r\n?/g, "\n").split("\n");
@@ -289,5 +331,6 @@ export function replaceTopKey(src: string, key: string, chunk: string | undefine
 	while (end < lines.length && (lines[end].trim() === "" || /^[\s#]/.test(lines[end]) || /^-(\s|$)/.test(lines[end]))) end++;
 	// Blank lines and comments at the end belong to what follows.
 	while (end > start + 1 && (lines[end - 1].trim() === "" || lines[end - 1].startsWith("#"))) end--;
-	return [...lines.slice(0, start), ...body, ...lines.slice(end)].join("\n");
+	const comments = yamlComments(lines.slice(start, end).join("\n"));
+	return [...lines.slice(0, start), ...comments, ...body, ...lines.slice(end)].join("\n");
 }

@@ -53,10 +53,17 @@ test("one panel per set: older panels take a set, new sets get a tab, removed se
 	mkLeaf({ nav: { set: "a/_nav.md" } }); // panel of 1.15.x: shows a, keeps it
 	mkLeaf({}); // panel without a set: takes b
 	mkLeaf({ nav: { set: "a/_nav.md" } }); // second panel of a: closes
-	await nav.syncLeaves(true);
+	await nav.syncLeaves("all");
 	assert.deepEqual(leaves.map((l) => l.vs.state.nav.set), ["a/_nav.md", "b/_nav.md"]);
 	nav.sets.set("c/_nav.md", set("c/_nav.md", 3));
 	nav.sets.delete("a/_nav.md");
-	await nav.syncLeaves(true);
+	await nav.syncLeaves("all");
 	assert.deepEqual(leaves.map((l) => l.vs.state.nav.set).sort(), ["b/_nav.md", "c/_nav.md"]);
+	// A panel the user closed stays closed when sets change; a new set still gets one, "open" brings all back.
+	leaves.find((l) => l.vs.state.nav.set === "b/_nav.md").detach();
+	nav.sets.set("d/_nav.md", set("d/_nav.md", 4));
+	await nav.syncLeaves("new");
+	assert.deepEqual(leaves.map((l) => l.vs.state.nav.set).sort(), ["c/_nav.md", "d/_nav.md"]);
+	await nav.syncLeaves("all");
+	assert.deepEqual(leaves.map((l) => l.vs.state.nav.set).sort(), ["b/_nav.md", "c/_nav.md", "d/_nav.md"]);
 });

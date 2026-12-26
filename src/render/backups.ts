@@ -42,8 +42,17 @@ export function treeOrder(entries: BackupEntry[]): { entry: BackupEntry; depth: 
 	const backups = roots.filter((e) => e.block.type !== "job").sort(byName);
 	const jobs = roots.filter((e) => e.block.type === "job").sort(byName);
 	for (const e of [...backups, ...jobs]) visit(e, e.original ? 1 : 0);
-	// Copies that name each other in a circle have no original to stand below.
-	for (const e of [...entries].sort(byName)) visit(e, 0);
+	// Copies that name each other in a circle have no original to stand below; copies of them follow.
+	const inCircle = (e: BackupEntry) => {
+		const passed = new Set<BackupEntry>();
+		let o = e.original;
+		while (o && o !== e && !passed.has(o)) {
+			passed.add(o);
+			o = o.original;
+		}
+		return o === e;
+	};
+	for (const e of entries.filter(inCircle).sort(byName)) visit(e, 0);
 	return out;
 }
 

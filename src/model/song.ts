@@ -1238,6 +1238,7 @@ export function findCodeBlocks(note: string, lang: string): string[] {
 	const lines = note.replace(/\r\n?/g, "\n").split("\n");
 	let fence: string | null = null;
 	let mine = false;
+	let pad = 0;
 	let buf: string[] = [];
 	for (const line of lines) {
 		if (fence === null) {
@@ -1245,6 +1246,7 @@ export function findCodeBlocks(note: string, lang: string): string[] {
 			if (m) {
 				fence = m[1];
 				mine = m[2] === lang;
+				pad = m[0].indexOf(m[1]);
 				buf = [];
 			}
 			continue;
@@ -1255,7 +1257,8 @@ export function findCodeBlocks(note: string, lang: string): string[] {
 			fence = null;
 			continue;
 		}
-		if (mine) buf.push(line);
+		// The indentation of the fence is not part of the content.
+		if (mine) buf.push(line.slice(Math.min(pad, line.length - line.trimStart().length)));
 	}
 	return out;
 }

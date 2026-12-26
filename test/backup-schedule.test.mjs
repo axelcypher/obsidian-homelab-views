@@ -250,6 +250,8 @@ describe("homelab-backups", () => {
 	test("two blocks that name each other as the copy", () => {
 		const page = backups({ a: [backup("eins", { "copy-of": "zwei" }), backup("zwei", { "copy-of": "eins" }), backup("drei")] });
 		assert.deepEqual(ids(page).sort(), ["drei", "eins", "zwei"]);
+		const copied = backups({ a: [backup("a-kopie", { "copy-of": "eins" }), backup("eins", { "copy-of": "zwei" }), backup("zwei", { "copy-of": "eins" })] });
+		assert.deepEqual(ids(copied), ["eins", "a-kopie", "zwei"], "a copy of one of them stands below it");
 	});
 
 	test("the next run stands in the shown time zone, with the original beside it", () => {

@@ -58,6 +58,10 @@ test("YAML: replace one top-level key, keep the rest", () => {
 	assert.equal(out, "title: \"X\"\n# comment\ntext: |-\n  c\nstyle: |\n  long\nanmerkungen:\n  - id: a1\n    zeile: a\n");
 	assert.equal(c.replaceTopKey(out, "anmerkungen", undefined), "title: \"X\"\n# comment\ntext: |-\n  c\nstyle: |\n  long\n");
 	assert.equal(c.replaceTopKey("a: 1\n", "b", "b: 2\n"), "a: 1\nb: 2\n");
+	// A comment between the entries is kept, once.
+	const noted = c.replaceTopKey("a: 1\nx:\n  - 1\n# second round\n  - 2\ny: 3", "x", "x: 0\n");
+	assert.equal(noted, "a: 1\n# second round\nx: 0\ny: 3");
+	assert.equal(c.replaceTopKey(noted, "x", "x: 5\n"), "a: 1\n# second round\nx: 5\ny: 3");
 	// Lists without indentation belong to their key.
 	assert.equal(c.replaceTopKey("x:\n- 1\n- 2\ny: 3", "x", "x: 0\n"), "x: 0\ny: 3");
 });
@@ -67,4 +71,25 @@ test("suno: prompt fields", () => {
 	assert.deepEqual([block.text, block.textStand, block.voiceId, block.takeId, block.referenz], ["[Verse]\nHi", "generiert", "v1", "t1", "[[ref.mp3]]"]);
 	assert.equal(issues.length, 0);
 	assert.equal(c.parseSuno({ style: "s", "text-stand": "foo" }).issues.length, 1);
+});
+
+test("YAML: comments are found, a # inside a text is none", () => {
+	const src = `a: 1 # one
+b: "x # no" # two
+c: 'it''s # no'
+d: |- # three
+  # no
+  text
+
+  - # no
+e:
+  - f: |
+      # no
+    g: h#no
+  # four
+  - "runs on
+    # no" # five
+i: [1, 2] # six
+j: don't # seven`;
+	assert.deepEqual(c.yamlComments(src), ["# one", "# two", "# three", "# four", "# five", "# six", "# seven"]);
 });
