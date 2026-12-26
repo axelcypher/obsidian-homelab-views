@@ -271,7 +271,7 @@ describe("lyrics card: data part", () => {
 		assert.match(notices.join(), /braucht Schlüssel wie take/);
 	});
 
-	test("deleting a sound group leaves the others alone", { todo: "BUG HV-10: eine Klanggruppe ohne id kann dieselbe id wie eine andere bekommen, beide werden zusammen gelöscht" }, async () => {
+	test("deleting a sound group leaves the others alone", async () => {
 		const src = block(TEXT, "klang:\n  - art: Reim\n    stellen:\n      - zeile: I dance\n        stelle: dance\n  - id: k1\n    art: Assonanz\n    stellen:\n      - zeile: I sing in the rain\n        stelle: rain");
 		const { block: out } = await edit(src, (ed, app) => (ed.sound("k1", 0), answer(app, "Gruppe löschen")));
 		assert.equal(parts(out).data?.klang.length, 1);
@@ -287,7 +287,7 @@ describe("lyrics card: data part", () => {
 });
 
 describe("lyrics card: suggestions that take a line away", () => {
-	test("an empty replacement strikes the passage, as the form offers", { todo: "BUG HV-2: ein Vorschlag mit leerem Ersatz (streichen) lässt sich nicht übernehmen" }, async () => {
+	test("an empty replacement strikes the passage, as the form offers", async () => {
 		const { block: out } = await edit(TEXT, async (ed, app) => {
 			ed.annotate(1, ...span(DANCE, "dance"), "vorschlag");
 			await answer(app, "Speichern", { "Ersetzen durch": "" });
@@ -297,7 +297,7 @@ describe("lyrics card: suggestions that take a line away", () => {
 		assert.equal(parts(out).text.split("\n")[2].trim(), "I");
 	});
 
-	test("comments on other lines stay with their line", { todo: "BUG HV-7: fällt durch einen Vorschlag eine Zeile weg, rutschen die Anmerkungen danach auf die nächste Zeile" }, async () => {
+	test("comments on other lines stay with their line", async () => {
 		const src = block(`${TEXT}\nEnde`, "anmerkungen:\n  - id: a1\n    zeile: I dance\n    art: vorschlag\n    ersatz: '[Guitar Solo]'\n    status: offen\n  - id: a2\n    zeile: Für dich, mein Öl\n    art: kommentar\n    notiz: zu dir\n    status: offen");
 		const { block: out } = await edit(src, (ed) => ed.accept("a1"), { shown: `${TEXT}\nEnde` });
 		assert.equal(parts(out).data.anmerkungen[1].zeile, YOU);
@@ -350,7 +350,7 @@ describe("lyrics card: nothing is written", () => {
 		assert.match(await accept(TEXT.replace(DANCE, "I dan[breath]ce")), /enthält einen Metatag/);
 	});
 
-	test("a write that fails is reported", { todo: "BUG HV-6: schlägt das Schreiben fehl, ist die Eingabe ohne Meldung weg" }, async () => {
+	test("a write that fails is reported", async () => {
 		const app = new App({ [PATH]: BEFORE + TEXT + AFTER });
 		app.vault.broken.add(`process ${PATH}`);
 		lyricsEditor(app, PATH, TEXT).annotate(1, 0, 1, "kommentar");
@@ -427,7 +427,7 @@ I dance
 		assert.equal(await prompt(src, (ed) => ed.setStatus("a1", "verworfen"), LF), note(DANCE, anm({ ...A1, status: "verworfen", datum: "2026-07-28" }, { id: "a2", notiz: "ohne Zeile" })));
 	});
 
-	test("a comment line inside the list does not double the entries behind it", { todo: "BUG HV-11: eine Kommentarzeile am Zeilenanfang in anmerkungen verdoppelt bei jedem Schreiben die Einträge darunter" }, async () => {
+	test("a comment line inside the list does not double the entries behind it", async () => {
 		const list = anm(A1, A2);
 		const src = note(DANCE, list.replace("  - id: a2", "# zweite Runde\n  - id: a2"));
 		assert.equal((await prompt(src, (ed) => ed.setStatus("a1", "verworfen"), LF)).match(/id: a2/g).length, 1);
@@ -464,7 +464,7 @@ describe("lyrics card: the old annotationen block moves into the lyrics block wi
 		assert.equal(await click(note("", old(REIME, "## Notizen"))), note(`${REIME}\n${STRESS}`, "## Notizen\n\n"));
 	});
 
-	test("a heading that still has text below it stays, blank lines at the end of the note as well", { todo: "BUG HV-12: beim Umzug fallen eine noch gebrauchte Überschrift und die Leerzeilen am Notizende weg" }, async () => {
+	test("a heading that still has text below it stays, blank lines at the end of the note as well", async () => {
 		assert.equal(await click(note("", `${old(REIME)}### Zu Strophe 1\n\nText\n\n`)), note(`${REIME}\n${STRESS}`, "## Anmerkungen\n\n### Zu Strophe 1\n\nText\n\n"));
 		assert.equal(await click(`${note("", old(REIME))}\n\n`), `${note(`${REIME}\n${STRESS}`, "")}\n\n`);
 	});

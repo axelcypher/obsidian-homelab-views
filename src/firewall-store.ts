@@ -24,7 +24,7 @@ export function firewallBlocksOf(path: string, text: string): { blocks: FwBlockR
 		const { opts, problems: optionProblems } = firewallOptions(raw, false);
 		blocks.push({ path, line: b.line, heading: b.heading, opts, problems: [...problems, ...optionProblems], parsed: parseFirewall(body, opts, bodyLine) });
 	}
-	return { blocks, signature: found.map((b) => `${b.heading ?? ""}\u0001${b.source}`).join("\u0000") };
+	return { blocks, signature: found.map((b) => `${b.line}\u0001${b.heading ?? ""}\u0001${b.source}`).join("\u0000") };
 }
 
 export class FirewallStore extends Events {
@@ -34,6 +34,8 @@ export class FirewallStore extends Events {
 	/** Folders read completely ("" = whole vault) */
 	private scanned: string[] = [];
 	private loading = new Set<string>();
+	/** Counts the resets: what an older read still brings no longer counts. */
+	private generation = 0;
 	private notify = debounce(() => this.trigger("changed"), 250, true);
 
 	constructor(
@@ -69,17 +71,21 @@ export class FirewallStore extends Events {
 		if (this.loading.has(folder)) return;
 		this.loading.add(folder);
 		const { vault, metadataCache } = this.app;
+		const generation = this.generation;
 		for (const file of vault.getMarkdownFiles()) {
 			if (isPrivatePath(file.path) || !inFolder(file.path, folder) || this.signatures.has(file.path)) continue;
 			// Only notes with fenced code blocks can hold a homelab-firewall block
 			const sections = metadataCache.getFileCache(file)?.sections;
 			if (sections && !sections.some((s) => s.type === "code")) continue;
 			try {
-				this.update(file.path, await vault.cachedRead(file), false);
+				const text = await vault.cachedRead(file);
+				if (generation !== this.generation) return;
+				this.update(file.path, text, false);
 			} catch (e) {
 				console.error("[Homelab Views] reading failed", file.path, e);
 			}
 		}
+		if (generation !== this.generation) return;
 		this.loading.delete(folder);
 		this.scanned.push(folder);
 		this.invalidate();
@@ -122,6 +128,8 @@ export class FirewallStore extends Events {
 		this.blocks.clear();
 		this.signatures.clear();
 		this.scanned = [];
+		this.loading.clear();
+		this.generation++;
 		this.invalidate();
 	}
 

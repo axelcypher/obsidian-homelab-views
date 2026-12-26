@@ -214,11 +214,13 @@ export function removeCodeBlock(note: string, lang: string, n = 0): string {
 	while (to < lines.length && lines[to].trim() === "") to++;
 	let h = from - 1;
 	while (h >= 0 && lines[h].trim() === "") h--;
-	const nextIsHeadingOrEnd = to >= lines.length || /^#{1,6}\s/.test(lines[to]);
-	if (h >= 0 && /^#{1,6}\s+Anmerkungen\s*$/.test(lines[h]) && nextIsHeadingOrEnd) from = h;
+	const heading = /^(#{1,6})\s+Anmerkungen\s*$/.exec(lines[h] ?? "");
+	const next = /^(#{1,6})\s/.exec(lines[to] ?? "");
+	// A deeper heading below still belongs to it.
+	if (heading && (to >= lines.length || (next && next[1].length <= heading[1].length))) from = h;
 	while (from > 0 && lines[from - 1].trim() === "") from--;
-	const out = [...lines.slice(0, from), ...(from > 0 && to < lines.length ? [""] : []), ...lines.slice(to)];
-	return out.join("\n").replace(/\n*$/, "\n").replace(/\n/g, eol);
+	const out = to < lines.length ? [...lines.slice(0, from), ...(from > 0 ? [""] : []), ...lines.slice(to)] : [...lines.slice(0, from), ""];
+	return out.join("\n").replace(/\n/g, eol);
 }
 
 /** Writes text and notes of a target back into the note (old annotationen block moves into the lyrics block). */
@@ -244,6 +246,9 @@ export function readLyricsNotes(note: string, target: EditTarget = FIRST_LYRICS)
 	return { notes: doc.notes, issues: doc.issues };
 }
 
+/** Tells the user that writing (or reading) did not work; what was typed is lost otherwise without a word. */
+const failed = (e: unknown) => void new Notice(`Lyrics: ${e instanceof Error ? e.message : String(e)}`);
+
 /** Applies one change to the note in a single write. */
 async function change(app: App, path: string, target: EditTarget, run: Change) {
 	const file = app.vault.getAbstractFileByPath(path);
@@ -261,7 +266,7 @@ async function change(app: App, path: string, target: EditTarget, run: Change) {
 			return note;
 		}
 		return writeTarget(note, target, doc, r.lyrics ?? doc.text, r.notes);
-	});
+	}).catch(failed);
 	if (problem) new Notice(`${target.kind === "prompt" ? "Prompt" : "Lyrics"}: ${problem}`);
 }
 
@@ -501,13 +506,14 @@ export interface LyricsActionContext {
 	copy(text: string): Promise<void>;
 }
 
-function promptOf(note: string): { text?: string; problem?: string } {
+/** The prompt of the note; `empty` = the suno block is fine but has no text of its own yet. */
+function promptOf(note: string): { text?: string; problem?: string; empty?: boolean } {
 	const suno = findCodeBlocks(note, "suno")[0];
 	if (suno === undefined) return { problem: "Kein suno-Block in der Notiz." };
 	try {
 		const raw = (suno.trim() ? parseYaml(suno) : null) as Record<string, unknown> | null;
 		const t = raw && typeof raw.text === "string" ? raw.text.replace(/\s+$/, "") : undefined;
-		return t ? { text: t } : { problem: "Der suno-Block hat noch keinen eigenen text: (Prompt)." };
+		return t ? { text: t } : { problem: "Der suno-Block hat noch keinen eigenen text: (Prompt).", empty: true };
 	} catch {
 		return { problem: "Der suno-Block ist kein gültiges YAML." };
 	}
@@ -545,7 +551,7 @@ export function lyricsActions(app: App, path: string, ctx: LyricsActionContext):
 				return note;
 			}
 			return writeTarget(note, target, doc, r.text ?? doc.text, doc.notes, r.data ?? {});
-		});
+		}).catch(failed);
 		if (problem) new Notice(`Lyrics: ${problem}`);
 	};
 	const read = async () => {
@@ -581,6 +587,9 @@ export function lyricsActions(app: App, path: string, ctx: LyricsActionContext):
 				if (note === undefined || !f) return;
 				const doc = readTarget(note, target);
 				if (typeof doc === "string") return new Notice(`Lyrics: ${doc}`);
+				const p = promptOf(note);
+				if (p.problem && !p.empty) return new Notice(`Lyrics: ${p.problem}`);
+				if (!stripMetatags(doc.text).trim()) return new Notice("Lyrics: Der lyrics-Block hat noch keinen gesungenen Text.");
 				const fm = app.metadataCache.getFileCache(f)?.frontmatter ?? {};
 				const version = Number.parseInt(String(fm.version ?? "1"), 10) || 1;
 				const folder = f.parent?.path && f.parent.path !== "/" ? `${f.parent.path}/` : "";
@@ -619,7 +628,7 @@ export function lyricsActions(app: App, path: string, ctx: LyricsActionContext):
 								x.version = version + 1;
 							});
 							new Notice(`Prompt-Version ${version + 1} angelegt, alte Fassung in ${archive}.`);
-						})().catch((e) => new Notice(`Lyrics: ${(e as Error).message}`)),
+						})().catch(failed),
 				);
 			});
 		},
@@ -651,7 +660,7 @@ export function lyricsActions(app: App, path: string, ctx: LyricsActionContext):
 						const text = content ? lrcToLyrics(content) : "";
 						if (!text) return new Notice("Lyrics: keine Zeilen mit Zeitstempel gefunden.");
 						await update(() => ({ text, data: v.take?.trim() ? { take: v.take.trim() } : {} }));
-					})(),
+					})().catch(failed),
 			);
 		},
 		exportLrc() {
@@ -669,7 +678,7 @@ export function lyricsActions(app: App, path: string, ctx: LyricsActionContext):
 				if (existing instanceof TFile) await app.vault.modify(existing, lrc);
 				else await app.vault.create(out, lrc);
 				new Notice(`LRC kopiert und gespeichert: ${out}`);
-			});
+			}).catch(failed);
 		},
 		newTake() {
 			const take = ctx.chosenTake;
@@ -704,10 +713,10 @@ export function lyricsActions(app: App, path: string, ctx: LyricsActionContext):
 							}
 							const fence = body.includes("```") ? "~~~~" : "```";
 							lines.splice(r.open, 0, `${fence}lyrics`, ...body.split("\n"), fence, "");
-							return lines.join("\n");
+							return lines.join(note.includes("\r\n") ? "\r\n" : "\n");
 						});
 						if (problem) new Notice(`Lyrics: ${problem}`);
-					})(),
+					})().catch(failed),
 			);
 		},
 		assignTake() {

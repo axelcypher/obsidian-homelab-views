@@ -105,7 +105,7 @@ describe("homelab-monitoring", () => {
 		for (const notes of [none, two]) assert.equal(view("stoerungen", { notes }).rows.length, 4);
 	});
 
-	test("a baseline set that is not in the catalog", { todo: "BUG HV-21: fehlt der Grundschutz der Plattform im Katalog, zeigt die Übersicht ihn trotzdem an und meldet nichts" }, () => {
+	test("a baseline set that is not in the catalog", () => {
 		const notes = { ...NOTES, "docs/Alarmregeln": { alarmregeln: { ...CATALOG, grundschutz: [{ name: "k3s", regeln: ["PodHaengt"] }] } } };
 		assert.match(view("komponenten", { notes }).page.textContent, /unbekannter Grundschutz k3s-app/);
 	});

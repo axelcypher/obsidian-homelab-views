@@ -70,7 +70,7 @@ describe("frontmatter store", () => {
 		assert.deepEqual(["docs", "docs/tief", "Ideen", undefined].map((p) => at.store.baseFolder(p)), ["docs", "docs", "Ideen", "docs"]);
 	});
 
-	test("a neighbour outside the root that is deleted disappears", { todo: "BUG HV-16: gelöschte Nachbarnotizen außerhalb des Wurzelordners bleiben in der Karte stehen" }, () => {
+	test("a neighbour outside the root that is deleted disappears", () => {
 		const at = start(HomelabStore, { "Ideen/x.md": "# x\n", "Ideen/y.md": dump("y") });
 		assert.deepEqual(ids(at.store.indexForNote("Ideen/x.md")), ["y"]);
 		at.remove("Ideen/y.md");
@@ -148,7 +148,7 @@ describe("firewall store", () => {
 		assert.match(messages(at).join(), /docs\/a\.md: .*kein gültiges YAML/);
 	});
 
-	test("a rule that stands twice is reported once, and no longer when one of them is gone", { todo: "BUG HV-3: die Meldung über eine doppelte Firewall-Regel vervielfacht sich mit jeder Änderung und bleibt nach dem Aufräumen stehen" }, async () => {
+	test("a rule that stands twice is reported once, and no longer when one of them is gone", async () => {
 		const at = await loaded({ "docs/a.md": rules(1), "docs/b.md": rules(1), "docs/c.md": rules(2) });
 		assert.equal(messages(at).length, 1);
 		at.write("docs/c.md", rules(3));
@@ -157,7 +157,7 @@ describe("firewall store", () => {
 		assert.equal(messages(at).length, 0);
 	});
 
-	test("the line of a rule follows when text is added above its block", { todo: "BUG HV-17: Text über einem Firewall-Block verschiebt die Zeilennummern seiner Regeln nicht mit" }, async () => {
+	test("the line of a rule follows when text is added above its block", async () => {
 		const at = await loaded({ "docs/a.md": rules(1) });
 		const line = () => at.store.collection().entries[0].noteLine;
 		assert.equal(line(), 6);
@@ -165,7 +165,7 @@ describe("firewall store", () => {
 		assert.equal(line(), 8);
 	});
 
-	test("other settings during the first read: everything is read again", { todo: "BUG HV-15: eine Änderung der Einstellungen während des ersten Einlesens lässt Firewall-Regeln fehlen" }, async () => {
+	test("other settings during the first read: everything is read again", async () => {
 		const at = start(FirewallStore, { "docs/a.md": rules(1), "docs/b.md": rules(2), "docs/c.md": rules(3) });
 		at.store.collection();
 		await Promise.resolve();

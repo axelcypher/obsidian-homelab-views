@@ -27,9 +27,12 @@ export function splitLyricsBlock(src: string): LyricsBlockParts {
 	return { text: lines.slice(0, at).join("\n").replace(/\s+$/, ""), data: lines.slice(at + 1).join("\n") };
 }
 
-/** Text and data YAML back into one block (no separator when there is no data). */
+/**
+ * Text and data YAML back into one block (no separator when there is no data). A line `---` in the
+ * text would start the data part: it becomes a blank line, the break between stanzas it stands for.
+ */
 export function joinLyricsBlock(text: string, yaml: string): string {
-	const t = text.replace(/\s+$/, "");
+	const t = text.replace(/^[^\S\n]*---[^\S\n]*$/gm, "").replace(/\s+$/, "");
 	const y = yaml.replace(/\s+$/, "");
 	return y ? `${t}\n\n---\n${y}` : t;
 }
@@ -282,9 +285,9 @@ export function replaceTopKey(src: string, key: string, chunk: string | undefine
 		return [...lines, ...body].join("\n") + "\n";
 	}
 	let end = start + 1;
-	// The value runs on while lines are indented, list items of the key, or blank.
-	while (end < lines.length && (lines[end].trim() === "" || /^\s/.test(lines[end]) || /^-(\s|$)/.test(lines[end]))) end++;
-	// Blank lines at the end belong to what follows.
-	while (end > start + 1 && lines[end - 1].trim() === "") end--;
+	// The value runs on while lines are indented, list items of the key, comments or blank.
+	while (end < lines.length && (lines[end].trim() === "" || /^[\s#]/.test(lines[end]) || /^-(\s|$)/.test(lines[end]))) end++;
+	// Blank lines and comments at the end belong to what follows.
+	while (end > start + 1 && (lines[end - 1].trim() === "" || lines[end - 1].startsWith("#"))) end--;
 	return [...lines.slice(0, start), ...body, ...lines.slice(end)].join("\n");
 }

@@ -121,6 +121,10 @@ export function renderNavPanel(container: HTMLElement, panel: NavPanel, state: N
 	const p = `${env.prefix}-nav`;
 	const oldTree = container.querySelector<HTMLElement>(`.${p}-tree`);
 	const scrollTop = oldTree?.scrollTop ?? 0;
+	// The panel is drawn anew whenever a note is saved: keep the cursor in the filter and the list of problems open.
+	const oldInput = container.querySelector<HTMLInputElement>("input");
+	const cursor = oldInput && oldInput === container.ownerDocument.activeElement ? [oldInput.selectionStart, oldInput.selectionEnd] : null;
+	const issuesOpen = container.querySelector<HTMLDetailsElement>(`.${p}-issues`)?.open ?? false;
 	clear(container);
 	const root = h(container, "div", `${p}`);
 
@@ -219,6 +223,7 @@ export function renderNavPanel(container: HTMLElement, panel: NavPanel, state: N
 	missing = missing.sort((a, b) => a.line - b.line);
 	if (missing.length || set.issues.length) {
 		const det = h(root, "details", `${p}-issues`);
+		det.open = issuesOpen;
 		const sum = h(det, "summary");
 		env.icon(h(sum, "span", `${p}-issues-icon`), "alert-triangle");
 		const parts: string[] = [];
@@ -378,6 +383,10 @@ export function renderNavPanel(container: HTMLElement, panel: NavPanel, state: N
 		input.focus();
 	});
 
+	if (cursor) {
+		input.focus();
+		input.setSelectionRange(cursor[0], cursor[1]);
+	}
 	if (panel.reveal) {
 		const active = tree.querySelector<HTMLElement>(".tree-item-self.is-active");
 		active?.scrollIntoView({ block: "nearest" });

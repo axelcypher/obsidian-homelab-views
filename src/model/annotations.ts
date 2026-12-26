@@ -177,6 +177,8 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 			const v = str(item[k]);
 			if (v !== undefined && v !== "") a[k] = v;
 		}
+		// An empty replacement is a suggestion to strike the passage.
+		if (art === "vorschlag" && item.ersatz === "") a.ersatz = "";
 		if (art === "stilmittel") a.status = "offen";
 		if (art === "vorschlag" && a.ersatz === undefined)
 			issues.push({ field: `${field}.ersatz`, message: "Ein Vorschlag ohne ersatz kann nicht übernommen werden.", severity: "warning" });
@@ -208,6 +210,15 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 		if (nr) o.nr = nr;
 		notes.reime.push(o);
 	});
+	const groupIds = new Set<string>();
+	const givenIds = new Set((Array.isArray(raw.klang) ? raw.klang : []).map((g) => (isObject(g) ? str(g.id)?.trim() : undefined)));
+	/** The id of a group; without one, or when an earlier group has it, the first free one from k<place> on. */
+	const groupId = (id: string | undefined, place: number): string => {
+		let free = id;
+		for (let n = place; !free || groupIds.has(free) || (free !== id && givenIds.has(free)); n++) free = `k${n}`;
+		groupIds.add(free);
+		return free;
+	};
 	list("klang").forEach((item, i) => {
 		const field = `annotationen.klang[${i}]`;
 		if (!isObject(item) || !Array.isArray(item.stellen)) {
@@ -215,7 +226,7 @@ export function parseLyricsNotes(raw: unknown): { notes: LyricsNotes; issues: Is
 			unread("klang", item);
 			return;
 		}
-		const g: SoundGroup = { id: str(item.id)?.trim() || `k${i + 1}`, art: (str(item.art) ?? "Klang").trim(), stellen: [], ...others(item, "id", "art", "laut", "von", "stellen") };
+		const g: SoundGroup = { id: groupId(str(item.id)?.trim(), i + 1), art: (str(item.art) ?? "Klang").trim(), stellen: [], ...others(item, "id", "art", "laut", "von", "stellen") };
 		const laut = str(item.laut)?.trim();
 		if (laut) g.laut = laut;
 		const von = str(item.von)?.trim();
@@ -873,22 +884,31 @@ export function acceptSuggestion(
 	const raw = srcLines[at];
 	const cl = cleanLine(raw);
 	if (anchor.end <= anchor.start) return { error: "Die Stelle ist leer." };
-	const rs = cl.toRaw[anchor.start];
-	const re = cl.toRaw[anchor.end - 1] + 1;
+	let rs = cl.toRaw[anchor.start];
+	let re = cl.toRaw[anchor.end - 1] + 1;
 	for (let k = rs; k < re; k++) if (cl.tag[k]) return { error: "Die Stelle enthält einen Metatag; bitte im Text selbst ändern." };
 	const ersatz = a.ersatz.replace(/\s*\n\s*/g, " ");
-	srcLines[at] = raw.slice(0, rs) + ersatz + raw.slice(re);
+	if (!ersatz.trim()) {
+		// Struck: one of the two spaces around the passage goes with it, an empty line as a whole.
+		if (raw[re] === " " && (rs === 0 || raw[rs - 1] === " ")) re++;
+		else if (re === raw.length && raw[rs - 1] === " ") rs--;
+	}
+	const written = raw.slice(0, rs) + ersatz + raw.slice(re);
+	srcLines.splice(at, 1, ...(written.trim() ? [written] : []));
 	const next = srcLines.join("\n");
 	const after = songLines(lyricsStructure(next));
+	/** The changed line is no longer sung (struck, or only a metatag is left): the lines below move up. */
+	const gone = after.length < lines.length;
 	// Follow the changed line: references by position before → text and occurrence after.
 	const moved = (zeile: string, nr: number | undefined): { zeile: string; nr?: number } => {
 		const idx = linesFor(lines, zeile, nr ?? 1)[0];
-		if (idx === undefined || !after[idx]) return { zeile, nr };
-		const l = after[idx];
+		if (idx === undefined || (gone && idx === anchor.line)) return { zeile, nr };
+		const l = after[gone && idx > anchor.line ? idx - 1 : idx];
+		if (!l) return { zeile, nr };
 		return l.nr > 1 ? { zeile: l.text, nr: l.nr } : { zeile: l.text };
 	};
 	const changed = lines[anchor.line].text;
-	const newText = after[anchor.line]?.text ?? changed;
+	const newText = (gone ? undefined : after[anchor.line]?.text) ?? changed;
 	const anmerkungen = notes.anmerkungen.map((x) => {
 		if (x.id === id) return { ...x, status: "übernommen" as const, ...(datum ? { datum } : {}) };
 		if (x.status !== "offen") return x;

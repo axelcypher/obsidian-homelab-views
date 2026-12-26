@@ -1373,7 +1373,7 @@ export function renderLyrics(
 					span.dataset.ann = ann.join(" ");
 					span.title = ann
 						.map((id) => byId.get(id))
-						.map((a) => (a?.art === "vorschlag" ? `→ ${a.ersatz ?? ""}${a.notiz ? ` (${a.notiz})` : ""}` : a?.notiz ?? "Kommentar"))
+						.map((a) => (a?.art === "vorschlag" ? `→ ${a.ersatz || "(streichen)"}${a.notiz ? ` (${a.notiz})` : ""}` : a?.notiz ?? "Kommentar"))
 						.join("\n");
 				}
 				if (snd.length) {
@@ -1557,7 +1557,7 @@ export function renderAnnotationsBlock(parent: HTMLElement, notes: LyricsNotes, 
 		for (const a of open) {
 			const row = el(list, "div", `hv-lyr-annsum-row is-${a.art}`);
 			el(row, "span", { cls: "hv-lyr-note-kind", text: a.art === "vorschlag" ? "Vorschlag" : "Kommentar" });
-			txt(row, ` „${a.stelle ?? a.zeile}“${a.art === "vorschlag" && a.ersatz !== undefined ? ` → „${a.ersatz}“` : ""}${a.notiz ? `: ${a.notiz}` : ""}`);
+			txt(row, ` „${a.stelle ?? a.zeile}“${a.art === "vorschlag" && a.ersatz !== undefined ? (a.ersatz ? ` → „${a.ersatz}“` : " → (streichen)") : ""}${a.notiz ? `: ${a.notiz}` : ""}`);
 		}
 	}
 	el(card, "div", {

@@ -353,6 +353,9 @@ function checkMonitoring(index: HomelabIndex): void {
 			b.grundschutz?.forEach((g, i) => {
 				if (!schutz.has(g)) issue(m, `grundschutz[${i}]`, `unbekannter Grundschutz ${g} (bekannt: ${[...schutz.keys()].join(", ") || "keiner"})`);
 			});
+			if (m.grundschutzAuto)
+				for (const g of m.grundschutz)
+					if (!schutz.has(g)) issue(m, "grundschutz", `unbekannter Grundschutz ${g} (Vorgabe der Plattform; bekannt: ${[...schutz.keys()].join(", ") || "keiner"})`);
 			b.regeln?.forEach((r, i) => {
 				if (!index.regelByName.has(r)) issue(m, `regeln[${i}]`, `Regel ${r} steht nicht in den Alarmregeln`);
 			});
@@ -485,6 +488,15 @@ function checkBackupIds(index: HomelabIndex): void {
 		}
 		e.original = original;
 		original.copies.push(e);
+	}
+	for (const e of index.backups) {
+		const chain = new Set<BackupEntry>();
+		let at: BackupEntry | undefined = e.original;
+		while (at && at !== e && !chain.has(at)) {
+			chain.add(at);
+			at = at.original;
+		}
+		if (at === e) issue(e, "copy-of", "die Kopien verweisen im Kreis aufeinander, keine ist das Original");
 	}
 }
 
