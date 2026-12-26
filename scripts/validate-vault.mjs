@@ -29,18 +29,18 @@ if (!arg) { console.error("Aufruf: HV_PLUGIN=<plugin> node validate_vault.mjs <v
 const docs = arg.endsWith("homelab-docs/docs") ? arg : path.join(arg, "homelab-docs/docs");
 const root = path.resolve(docs, "../..");
 const recs = [];
+let issues = 0;
 const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
   if (e.name.startsWith("_priv")) continue;
   const p = path.join(d, e.name);
   if (e.isDirectory()) walk(p); else if (e.name.endsWith(".md")) {
     const t = fs.readFileSync(p, "utf8"); const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(t);
-    let fm = null; try { fm = m ? yaml.load(m[1]) : null; } catch (err) { console.log("YAML", p, err.message); }
+    let fm = null; try { fm = m ? yaml.load(m[1]) : null; } catch (err) { issues++; console.log("YAML", p, err.message); }
     // ha-Einträge verlinken auf Überschriften der Notiz (wie im metadataCache: außerhalb von Codeblöcken)
     recs.push({ path: path.relative(root, p), frontmatter: fm, ...(fm && fm.ha !== undefined ? { headings: headingsOf(t) } : {}) });
   } } };
 walk(docs);
 const idx = core.buildIndex(recs);
-let issues = 0;
 // ha: Abweichungen des Live-Stands von den Benennungsregeln (Name, Altkategorie, Raum vor Funktion, ohne Labels)
 // stehen als ABWEICHUNG da und zählen nicht als Issue; sie verschwinden, wenn HA korrigiert oder legacy-name gesetzt ist.
 let deviations = 0;
@@ -107,7 +107,7 @@ const nameWalk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: tru
     const rel = path.relative(root, p).replace(/\\/g, "/");
     noteNames.add(rel.toLowerCase()); noteNames.add(rel.replace(/\.md$/, "").toLowerCase()); noteNames.add(e.name.replace(/\.md$/, "").toLowerCase());
   } } };
-const TABLE_RE = /^```homelab-(toc|facts|fields|tools|parts|versions|steps|compare|decisions|problems|commands)\r?\n([\s\S]*?)^```/gm;
+const TABLE_RE = /^homelab-(toc|facts|fields|tools|parts|versions|steps|compare|decisions|problems|commands)$/;
 let fwRules = 0;
 const fwRecords = [];
 if (core.parseTree) {
@@ -117,7 +117,7 @@ if (core.parseTree) {
     if (e.isDirectory()) treeWalk(p); else if (e.name.endsWith(".md")) {
       const t = fs.readFileSync(p, "utf8");
       // homelab-firewall: Regelzeilen jedes Blocks, Dubletten über alle Notizen (unten)
-      if (core.findFirewallBlocks && t.includes("```homelab-firewall")) {
+      if (core.findFirewallBlocks && t.includes("homelab-firewall")) {
         const rel = path.relative(root, p);
         for (const b of core.findFirewallBlocks(t)) {
           const src = core.splitFirewallSource(b.source);
@@ -131,15 +131,16 @@ if (core.parseTree) {
         }
       }
       // Tabellenkarten: Optionen, Zellen je Zeile, im Inhaltsverzeichnis auch die Links (Zeilen absolut in der Notiz)
-      if (core.parseTable && TABLE_RE.test(t)) {
-        TABLE_RE.lastIndex = 0;
+      const fences = t.includes("homelab-") ? core.findFencedBlocks(t) : [];
+      const tableBlocks = core.parseTable ? fences.filter((b) => TABLE_RE.test(b.lang)) : [];
+      if (tableBlocks.length) {
         if (!noteNames.size) nameWalk(root);
         const rel = path.relative(root, p);
-        for (const m of t.matchAll(TABLE_RE)) {
+        for (const b of tableBlocks) {
           tables++;
-          const kind = m[1]; const block = `homelab-${kind}`;
-          const fence = t.slice(0, m.index).split(/\r?\n/).length;
-          const src = core.splitTreeSource(m[2]);
+          const block = b.lang; const kind = TABLE_RE.exec(block)[1];
+          const fence = b.line;
+          const src = core.splitTreeSource(b.source);
           let raw = null;
           try { raw = src.header && src.header.trim() ? yaml.load(src.header) : null; } catch (err) { issues++; console.log("ISSUE", rel, block, `Zeile ${fence}`, "Optionen kein YAML:", err.message); continue; }
           const { opts, problems } = core.tableOptions(kind, raw);
@@ -161,15 +162,15 @@ if (core.parseTree) {
           }
         }
       }
-      for (const m of t.matchAll(/^```homelab-(tree|flow)\r?\n([\s\S]*?)^```/gm)) {
-        const kind = `homelab-${m[1]}`;
-        if (m[1] === "flow" && !core.parseFlow) continue;
-        if (m[1] === "tree") trees++; else flows++;
+      for (const b of fences) {
+        const kind = b.lang;
+        if (kind !== "homelab-tree" && (kind !== "homelab-flow" || !core.parseFlow)) continue;
+        if (kind === "homelab-tree") trees++; else flows++;
         const rel = path.relative(root, p);
-        const src = core.splitTreeSource(m[2]);
+        const src = core.splitTreeSource(b.source);
         let raw = null;
         try { raw = src.header && src.header.trim() ? yaml.load(src.header) : null; } catch (err) { issues++; console.log("ISSUE", rel, kind, "Optionen kein YAML:", err.message); continue; }
-        if (m[1] === "tree") {
+        if (kind === "homelab-tree") {
           const { opts, problems } = core.treeOptions(raw);
           for (const msg of problems) { issues++; console.log("ISSUE", rel, kind, msg); }
           const tr = core.parseTree(src.body, opts, src.bodyLine);

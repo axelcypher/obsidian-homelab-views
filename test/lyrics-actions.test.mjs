@@ -93,7 +93,7 @@ describe("sung version as the next prompt version", () => {
 		}
 	});
 
-	test("nothing to put into the prompt: no new version", { todo: "BUG HV-5: ohne suno-Block oder ohne gesungenen Text entsteht trotzdem eine neue Version mit Erfolgsmeldung" }, async () => {
+	test("nothing to put into the prompt: no new version", async () => {
 		for (const src of [`${HEAD}${lyrics(SUNG)}`, note(suno(PROMPT, "generiert"), lyrics("", ""))]) {
 			const { app, actions, text } = open(src);
 			actions.toPrompt();
@@ -134,7 +134,7 @@ describe("prompt as the sung version", () => {
 		}
 	});
 
-	test("a separator line in the prompt does not cut the text in two", { todo: "BUG HV-8: eine Zeile --- im Prompt macht den Rest des Textes zum Datenteil des lyrics-Blocks" }, async () => {
+	test("a separator line in the prompt does not cut the text in two", async () => {
 		const { app, actions, text } = open(note(suno("I walk\n---\nI dance", "generiert"), lyrics("", "")));
 		actions.fromPrompt();
 		await answer(app, "Mit Metatags");
@@ -142,7 +142,7 @@ describe("prompt as the sung version", () => {
 	});
 });
 
-test("a write that fails is reported", { todo: "BUG HV-6: schlägt das Schreiben fehl, ist die Eingabe ohne Meldung weg" }, async () => {
+test("a write that fails is reported", async () => {
 	for (const run of [(a) => a.saveTimes(new Map([[1, 0]])), (a) => a.assignTake(), (a) => a.exportLrc()]) {
 		notices.length = 0;
 		const { app, actions } = open();
@@ -214,7 +214,7 @@ describe("takes and times", () => {
 		}
 	});
 
-	test("a new take keeps Windows line ends", { todo: "BUG HV-9: „Neue Fassung“ stellt die Zeilenenden der ganzen Notiz von Windows auf Unix um" }, async () => {
+	test("a new take keeps Windows line ends", async () => {
 		const { app, actions, text } = open(CRLF(NOTE));
 		actions.newTake();
 		await answer(app, "Leer");

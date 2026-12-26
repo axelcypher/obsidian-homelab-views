@@ -76,10 +76,11 @@ function folderName(folder: string): string {
 	return folder === "" ? "Vault" : folder.slice(folder.lastIndexOf("/") + 1);
 }
 
-function unquote(v: string): string {
-	const s = v.trim();
-	if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) return s.slice(1, -1);
-	return s;
+/** A frontmatter value without its quotes and without a comment behind it (`1   # lower first`). */
+function plainValue(v: string): string {
+	const quoted = /^\s*(?:"([^"]*)"|'([^']*)')\s*(?:\s#.*)?$/.exec(v);
+	if (quoted) return quoted[1] ?? quoted[2];
+	return v.replace(/(^|\s)#.*$/, "").trim();
 }
 
 /** Width of leading whitespace, a tab counts as 4. */
@@ -94,7 +95,8 @@ function indentOf(s: string): number {
 }
 
 const WIKILINK = /!?\[\[([^\]]*?)\]\]/;
-const MDLINK = /!?\[([^\]]*)\]\(([^)]*)\)/;
+/** The target may stand in `<…>` or hold pairs of brackets (`Plan%20(alt).md`). */
+const MDLINK = /!?\[([^\]]*)\]\((<[^>]*>(?:\s+"[^"]*")?|(?:[^()]|\([^()]*\))*|[^)]*)\)/;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 /** Display text of a note link as Obsidian shows it: alias, else basename (and › heading). */
@@ -151,8 +153,8 @@ export function parseItemText(text: string): ParsedText {
 	} else if (ml) {
 		const shown = ml[1].trim();
 		let dest = ml[2].trim();
-		if (dest.startsWith("<") && dest.endsWith(">")) dest = dest.slice(1, -1);
 		dest = dest.replace(/\s+"[^"]*"$/, "");
+		if (dest.startsWith("<") && dest.endsWith(">")) dest = dest.slice(1, -1);
 		if (URL_SCHEME.test(dest)) link = { kind: "url", url: dest };
 		else {
 			let decoded = dest;
@@ -226,7 +228,7 @@ export function parseNav(text: string, path: string): NavSet {
 				}
 				const key = m[1].trim();
 				const lower = key.toLowerCase();
-				const value = unquote(m[2]);
+				const value = plainValue(m[2]);
 				const known = FM_KEYS[lower];
 				if (!known) {
 					if (!FM_IGNORED.has(lower)) issues.push({ line: j + 1, message: `unbekannte Angabe „${key}“ (bekannt: title, icon, order)` });

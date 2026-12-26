@@ -33,7 +33,7 @@ describe("next run: turn of the year, leap day, change of clocks", () => {
 					for (const s of schedules) assert.equal(iso(nextRun(s, tz, now).at), iso(occurrences(s, tz, now + 1, now + 9 * 24 * HOUR)[0]), `${tz} ${iso(now)} ${s.times}`);
 	});
 
-	test("the night the clocks go forward: a start in the missing hour does not hide the one after it", { todo: "BUG HV-13: nextRun nimmt in der Nacht der Umstellung auf Sommerzeit die erste Uhrzeit der Liste statt des frühesten Laufs (02:30 wird zu 03:30, 03:00 wird übersprungen)" }, () => {
+	test("the night the clocks go forward: a start in the missing hour does not hide the one after it", () => {
 		assert.equal(next(times(["02:30", "03:00"]), "2026-03-29T01:30:00+01:00"), "2026-03-29T01:00");
 	});
 
@@ -46,7 +46,7 @@ describe("next run: turn of the year, leap day, change of clocks", () => {
 		assert.equal(label("2026-07-01T23:30:00Z", "2026-07-01T20:00:00Z", "Europe/Paris").original, undefined);
 	});
 
-	test("no label counts 60 minutes", { todo: "BUG HV-14: kurz vor einer vollen Stunde steht „in 60 min“ oder „in 1 h 60 min“ da" }, () => {
+	test("no label counts 60 minutes", () => {
 		for (const minutes of [59.75, 119.75, 1439.75]) assert.doesNotMatch(formatRelative(minutes * 60_000), /60 min/);
 	});
 });
@@ -196,7 +196,7 @@ describe("homelab-schedule", () => {
 		assert.deepEqual(more, []);
 	});
 
-	test("the reason is the reboot, not a target it does not have", { todo: "BUG HV-19: Fällt ein Neustart in eine Sicherung, nennt der Zeitplan als Grund „gleichzeitig am selben Ziel“ statt „Neustart während eines Laufs derselben Notiz“" }, () => {
+	test("the reason is the reboot, not a target it does not have", () => {
 		const [collision] = overlaps(schedule({ vm: { backup: backup("vm"), tasks: reboot } }));
 		assert.equal(collision[2], "Neustart während eines Laufs derselben Notiz vm");
 	});
@@ -247,7 +247,7 @@ describe("homelab-backups", () => {
 			assert.ok(page.textContent.includes(problem), problem);
 	});
 
-	test("two blocks that name each other as the copy", { todo: "BUG HV-18: Zeigen copy-of-Angaben im Kreis aufeinander, fehlen alle beteiligten Sicherungen ohne Hinweis in der Übersicht" }, () => {
+	test("two blocks that name each other as the copy", () => {
 		const page = backups({ a: [backup("eins", { "copy-of": "zwei" }), backup("zwei", { "copy-of": "eins" }), backup("drei")] });
 		assert.deepEqual(ids(page).sort(), ["drei", "eins", "zwei"]);
 	});

@@ -564,7 +564,8 @@ function overlapSection(parent: HTMLElement, overlaps: Overlap[], hasIntervals: 
 		el(what, "span", { cls: "hv-ov-and", text: "und" });
 		blockRef(what, o.b, env);
 		const why = el(item, "div", "hv-ov-why");
-		if (o.level === "collision" && o.a.target) {
+		const task = o.a.type === "task" || o.b.type === "task";
+		if (o.level === "collision" && !task && o.a.target) {
 			const t = targetLabel(o.a.target);
 			txt(why, `gleichzeitig am selben Ziel: ${t.kind} `);
 			el(why, "span", { cls: "hv-mono", text: t.value });

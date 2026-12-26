@@ -53,6 +53,8 @@ export class DocNav {
 	private ribbon: HTMLElement | null = null;
 	private unloading = false;
 	private ready = false;
+	/** Sets that had their chance of a panel: a missing one was closed by the user and stays closed. */
+	private offered = new Set<string>();
 	readonly refresh = debounce(() => void this.setsChanged(), 200, true);
 	private rescan = debounce(() => void this.scan(), 300, true);
 
@@ -111,6 +113,7 @@ export class DocNav {
 
 		app.workspace.onLayoutReady(async () => {
 			await this.scan();
+			this.offered = new Set(this.sets.keys());
 			this.ready = true;
 			this.announce();
 			this.update();
@@ -170,15 +173,30 @@ export class DocNav {
 		const { vault } = this.plugin.app;
 		const files = vault.getMarkdownFiles().filter((f) => f.name === NAV_FILE && !this.cfg.isPrivate(f.path));
 		const next = new Map<string, NavSet>();
-		for (const f of files) next.set(f.path, parseNav(await vault.cachedRead(f), f.path));
+		for (const f of files) {
+			const set = await this.parse(f);
+			if (set) next.set(f.path, set);
+		}
 		this.sets.clear();
 		for (const [k, v] of next) this.sets.set(k, v);
 		this.refresh();
 	}
 
 	private async read(f: TFile): Promise<void> {
-		this.sets.set(f.path, parseNav(await this.plugin.app.vault.cachedRead(f), f.path));
+		const set = await this.parse(f);
+		if (!set) return;
+		this.sets.set(f.path, set);
 		this.refresh();
+	}
+
+	/** The set of one file; if it cannot be read, the last known one, so that the others still show. */
+	private async parse(f: TFile): Promise<NavSet | undefined> {
+		try {
+			return parseNav(await this.plugin.app.vault.cachedRead(f), f.path);
+		} catch (e) {
+			console.error("[Doku-Navigation] reading failed", f.path, e);
+			return this.sets.get(f.path);
+		}
 	}
 
 	/** The panels of this plugin (also ones Obsidian has not loaded yet). */
@@ -198,7 +216,7 @@ export class DocNav {
 	async open(): Promise<void> {
 		const { workspace } = this.plugin.app;
 		await this.revive();
-		await this.syncLeaves(true);
+		await this.syncLeaves("all");
 		const sets = this.sortedSets();
 		const file = workspace.getActiveFile();
 		const want = (file && setForPath(sets, file.path)?.path) || sets[0]?.path;
@@ -208,13 +226,16 @@ export class DocNav {
 
 	/**
 	 * Gives every set its own panel: panels without a valid set (older versions had one panel for
-	 * all sets) take a set that has none, panels of removed sets close, and with `create` missing
-	 * panels are added to the left sidebar. Without any set one panel stays to show the hint.
+	 * all sets) take a set that has none, panels of removed sets close, and missing panels are added
+	 * to the left sidebar: for "all" sets, or only for "new" ones (a panel the user closed stays
+	 * closed). Without any set one panel stays to show the hint.
 	 */
-	private async syncLeaves(create: boolean): Promise<void> {
+	private async syncLeaves(create: "all" | "new"): Promise<void> {
 		if (this.unloading || !this.active()) return;
 		const { workspace } = this.plugin.app;
 		const sets = this.sortedSets();
+		const closed = create === "all" ? new Set<string>() : this.offered;
+		this.offered = new Set(this.sets.keys());
 		const taken = new Set<string>();
 		const free: WorkspaceLeaf[] = [];
 		for (const leaf of this.leaves()) {
@@ -224,12 +245,15 @@ export class DocNav {
 		}
 		for (const set of sets) {
 			if (taken.has(set.path)) continue;
-			const leaf = free.shift() ?? (create ? workspace.getLeftLeaf(false) : null);
+			// A panel that never had a set takes a closed one, too.
+			const blank = free.findIndex((l) => !leafSet(l));
+			if (closed.has(set.path) && blank < 0) continue;
+			const leaf = (closed.has(set.path) ? free.splice(blank, 1)[0] : free.shift()) ?? workspace.getLeftLeaf(false);
 			if (!leaf) continue;
 			await leaf.setViewState({ type: this.cfg.viewType, state: { nav: { set: set.path } } });
 			taken.add(set.path);
 		}
-		if (!sets.length && !taken.size && create && !free.length) {
+		if (!sets.length && !taken.size && !free.length) {
 			const leaf = workspace.getLeftLeaf(false);
 			if (leaf) await leaf.setViewState({ type: this.cfg.viewType });
 			return;
@@ -239,7 +263,7 @@ export class DocNav {
 
 	/** Sets were read, changed or removed: adjust the panels (when the navigation is open) and redraw. */
 	private async setsChanged(): Promise<void> {
-		if (this.ready && this.leaves().length) await this.syncLeaves(true);
+		if (this.ready && this.leaves().length) await this.syncLeaves("new");
 		this.renderViews(false);
 	}
 

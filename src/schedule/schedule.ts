@@ -118,10 +118,9 @@ export function nextRun(s: Schedule, tz: string, now: number, lastRun?: number):
 	for (let i = 0; i <= 8; i++) {
 		const d = addDays(today, i);
 		if (!runsOn(s, d)) continue;
-		for (const [h, m] of times) {
-			const at = zonedToInstant(d, h, m, tz);
-			if (at > now) return { kind: "at", at };
-		}
+		// Not simply the first of the list: a time in the hour the clock skips starts later than the next one.
+		const ahead = times.map(([h, m]) => zonedToInstant(d, h, m, tz)).filter((at) => at > now);
+		if (ahead.length) return { kind: "at", at: Math.min(...ahead) };
 	}
 	// Unreachable for valid schedules (every weekday occurs within 8 days).
 	return { kind: "interval", everyMs: 0, at: null };
@@ -164,12 +163,14 @@ export function formatDay(at: number, tz: string, now: number): string {
 export function formatRelative(delta: number): string {
 	const future = delta >= 0;
 	const abs = Math.abs(delta);
+	// Rounded first, then split: 1 h 59.75 min is 2 h, not 1 h 60 min.
+	const total = Math.round(abs / MINUTE);
 	let text: string;
 	if (abs < MINUTE) text = "weniger als 1 min";
-	else if (abs < HOUR) text = `${Math.round(abs / MINUTE)} min`;
-	else if (abs < DAY) {
-		const h = Math.floor(abs / HOUR);
-		const m = Math.round((abs % HOUR) / MINUTE);
+	else if (total < 60) text = `${total} min`;
+	else if (total < 24 * 60) {
+		const h = Math.floor(total / 60);
+		const m = total % 60;
 		text = m ? `${h} h ${m} min` : `${h} h`;
 	} else {
 		const days = Math.round(abs / DAY);

@@ -81,6 +81,14 @@ export class HomelabStore extends Events {
 		return out;
 	}
 
+	/** Notes the signatures of the notes in an index, so that their changes and their removal count. */
+	private remember(idx: HomelabIndex): void {
+		for (const e of [...idx.backups, ...idx.network, ...idx.tasks, ...idx.apps, ...idx.energy, ...idx.ha, ...idx.haRegistries, ...idx.monitoring, ...idx.stoerungen, ...idx.alarmregelnAll]) {
+			const file = this.app.vault.getAbstractFileByPath(e.note.path);
+			if (file instanceof TFile) this.signatures.set(file.path, this.sig(file));
+		}
+	}
+
 	/** Index of all notes in `folder` (default: the root folder from the settings). */
 	index(folder = this.root()): HomelabIndex {
 		const key = `f:${folder}`;
@@ -88,10 +96,7 @@ export class HomelabStore extends Events {
 		if (!idx) {
 			idx = buildIndex(this.records(folder));
 			this.cache.set(key, idx);
-			for (const e of [...idx.backups, ...idx.network, ...idx.tasks, ...idx.apps, ...idx.energy, ...idx.ha, ...idx.haRegistries, ...idx.monitoring, ...idx.stoerungen, ...idx.alarmregelnAll]) {
-				const file = this.app.vault.getAbstractFileByPath(e.note.path);
-				if (file instanceof TFile) this.signatures.set(file.path, this.sig(file));
-			}
+			this.remember(idx);
 		}
 		return idx;
 	}
@@ -116,6 +121,7 @@ export class HomelabStore extends Events {
 			// Only direct siblings of the note's folder, not the whole subtree
 			idx = buildIndex(records.filter((r) => inFolder(r.path, root) || parentFolder(r.path) === parent));
 			this.cache.set(key, idx);
+			this.remember(idx);
 		}
 		return idx;
 	}

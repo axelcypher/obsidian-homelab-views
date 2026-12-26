@@ -543,32 +543,51 @@ export function collectFirewall(blocks: FwBlockRecord[]): FwCollection {
 			...b.problems.map((message) => ({ field: "Optionen", message, severity: "error" as const })),
 			...b.parsed.issues,
 		];
-		b.parsed.rules.forEach((rule, i) => {
+		const ruleIssues: Issue[] = [];
+		b.parsed.rules.forEach((parsed, i) => {
+			// The parsed rules are kept between two collections: findings across blocks go onto a copy.
+			let rule = parsed;
 			const key = `${b.path}#${b.line}:${i}`;
-			const entry: FwEntry = { rule, path: b.path, heading: b.heading, noteLine: b.line + rule.line, key };
 			const dupKey = fwRuleKey(rule);
 			const first = seen.get(dupKey);
 			if (first && rule.seq !== undefined) {
-				rule.issues.push({
+				const duplicate: Issue = {
 					field: `Zeile ${rule.line}`,
 					message: `dieselbe Regel steht schon in ${first.path.split("/").pop()?.replace(/\.md$/, "")} (Zeile ${first.noteLine})`,
 					severity: "error",
-				});
-			} else seen.set(dupKey, entry);
+				};
+				rule = { ...parsed, issues: [...parsed.issues, duplicate] };
+			}
+			const entry: FwEntry = { rule, path: b.path, heading: b.heading, noteLine: b.line + rule.line, key };
+			if (!seen.has(dupKey)) seen.set(dupKey, entry);
 			entries.push(entry);
+			ruleIssues.push(...rule.issues);
 		});
-		const ruleIssues = b.parsed.rules.flatMap((r) => r.issues);
 		if (issues.length || ruleIssues.length) problems.push({ path: b.path, heading: b.heading, line: b.line, issues: [...issues, ...ruleIssues] });
 	}
 	return { entries, problems };
+}
+
+export interface FencedBlock {
+	lang: string;
+	/** 1-based line of the opening fence */
+	line: number;
+	/** Heading above the block (text after the #), if any */
+	heading?: string;
+	source: string;
 }
 
 /**
  * Finds all ```homelab-firewall blocks in a note's text, with the heading above each block.
  * Returns the raw parts; the caller parses the YAML options (Obsidian or js-yaml).
  */
-export function findFirewallBlocks(text: string): { line: number; heading?: string; source: string }[] {
-	const out: { line: number; heading?: string; source: string }[] = [];
+export function findFirewallBlocks(text: string): FencedBlock[] {
+	return findFencedBlocks(text).filter((b) => b.lang === "homelab-firewall");
+}
+
+/** All fenced code blocks of a note's text, whatever their fence looks like (backticks or ~, three or more). */
+export function findFencedBlocks(text: string): FencedBlock[] {
+	const out: FencedBlock[] = [];
 	const lines = text.split(/\r?\n/);
 	let i = 0;
 	// Skip frontmatter
@@ -590,7 +609,7 @@ export function findFirewallBlocks(text: string): { line: number; heading?: stri
 				if (close && close[1][0] === mark[0] && close[1].length >= mark.length) break;
 				body.push(lines[i]);
 			}
-			if (lang === "homelab-firewall") out.push({ line: start + 1, heading, source: body.join("\n") });
+			out.push({ lang, line: start + 1, heading, source: body.join("\n") });
 			continue;
 		}
 		const h = /^#{1,6}\s+(.*?)(?:\s+#+)?\s*$/.exec(l);

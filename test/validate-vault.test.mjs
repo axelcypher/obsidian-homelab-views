@@ -90,13 +90,13 @@ describe("validate-vault", () => {
 		assert.match(summary, /^backup blocks 0 .* tree blocks 0 .* nav sets 1 issues 2$/);
 	});
 
-	test("a note whose frontmatter cannot be read is an issue", { todo: "BUG HV-4: validate-vault meldet „issues 0“, obwohl das Frontmatter einer Notiz nicht lesbar ist und ihre Blöcke deshalb ungeprüft bleiben" }, async () => {
+	test("a note whose frontmatter cannot be read is an issue", async () => {
 		const { lines, issues } = await validate({ "a.md": front(BACKUP.slice(0, -1)) });
 		assert.match(lines.join("\n"), /a\.md unexpected end of the stream/);
 		assert.equal(issues, 1);
 	});
 
-	test("a block counts however its fence is written", { todo: "BUG HV-20: validate-vault übersieht Baum-, Fluss- und Tabellenblöcke, deren Zaun nicht genau aus drei Backticks und dem Namen besteht" }, async () => {
+	test("a block counts however its fence is written", async () => {
 		const { issues } = await validate({ "a.md": "```homelab-tree \nfarbe: rot\n---\nWurzel\n```\n", "b.md": "~~~homelab-tree\nfarbe: rot\n---\nWurzel\n~~~\n", "c.md": "````homelab-tree\nfarbe: rot\n---\nWurzel\n````\n" });
 		assert.equal(issues, 3);
 	});
