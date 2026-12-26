@@ -708,8 +708,8 @@ Paragraphs are notes for whoever edits the file; the panel ignores them.
 
 **One tab per set.** Every `_nav.md` gets its own panel, a tab in the left sidebar with the set's
 `title` and `icon`. The tabs open once on the first start; ribbon icon and command “Doku-Navigation
-öffnen” bring back missing ones and show the tab of the open note's set. A new `_nav.md` adds a tab,
-a deleted one closes its tab (while the navigation is open). A panel that Obsidian left as “plugin
+öffnen” bring back missing ones and show the tab of the open note's set. A tab you closed stays
+closed until then. A new `_nav.md` adds a tab, a deleted one closes its tab (while the navigation is open). A panel that Obsidian left as “plugin
 no longer active” placeholder is rebuilt on start. `scripts/validate-vault.mjs` checks every `_nav.md`: lines it cannot read and
 links that resolve to no note or to more than one.
 

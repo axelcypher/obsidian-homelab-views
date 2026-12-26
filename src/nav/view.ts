@@ -43,6 +43,11 @@ export interface DocNavConfig {
 interface PluginsApi {
 	plugins?: Record<string, { docNavActive?: () => boolean } | undefined>;
 }
+/** Storage per vault and device; missing in older Obsidian versions. */
+interface LocalStore {
+	loadLocalStorage?(key: string): unknown;
+	saveLocalStorage?(key: string, data: unknown): void;
+}
 interface CommandsApi {
 	executeCommandById?(id: string): boolean;
 }
@@ -113,7 +118,8 @@ export class DocNav {
 
 		app.workspace.onLayoutReady(async () => {
 			await this.scan();
-			this.offered = new Set(this.sets.keys());
+			this.offered = new Set(this.loadOffered() ?? this.sets.keys());
+			this.saveOffered();
 			this.ready = true;
 			this.announce();
 			this.update();
@@ -236,6 +242,7 @@ export class DocNav {
 		const sets = this.sortedSets();
 		const closed = create === "all" ? new Set<string>() : this.offered;
 		this.offered = new Set(this.sets.keys());
+		this.saveOffered();
 		const taken = new Set<string>();
 		const free: WorkspaceLeaf[] = [];
 		for (const leaf of this.leaves()) {
@@ -259,6 +266,19 @@ export class DocNav {
 			return;
 		}
 		for (const leaf of sets.length ? free : free.slice(1)) leaf.detach();
+	}
+
+	/**
+	 * The offered sets of the last session on this device, so that a set that arrived in the meantime
+	 * (sync, git) still gets its panel; undefined on the first start with this version.
+	 */
+	private loadOffered(): string[] | undefined {
+		const saved: unknown = (this.plugin.app as unknown as LocalStore).loadLocalStorage?.(`${this.cfg.viewType}-offered`);
+		return Array.isArray(saved) ? saved.map(String) : undefined;
+	}
+
+	private saveOffered(): void {
+		(this.plugin.app as unknown as LocalStore).saveLocalStorage?.(`${this.cfg.viewType}-offered`, [...this.offered]);
 	}
 
 	/** Sets were read, changed or removed: adjust the panels (when the navigation is open) and redraw. */

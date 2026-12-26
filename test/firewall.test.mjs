@@ -162,6 +162,13 @@ touches: svc_minecraft
 		assert.equal(found[1].heading, "Übersicht");
 	});
 
+	test("fences in list items end where they should and come without their indentation", () => {
+		const F = "```";
+		const text = `- ${F}bash\n  ls\n  ${F}\n\n1. Punkt\n\n   ${F}homelab-firewall\n   interface: WAN\n   ---\n   A\n     B\n   ${F}\n\n    ${F}homelab-firewall\n\nEnde\n\n    ${F}homelab-firewall\n\n${F}homelab-firewall${F} ist Text\n\n${F}homelab-firewall\nC\n${F}\n`;
+		const found = findFirewallBlocks(text.replace(`    ${F}homelab-firewall\n\nEnde`, "Ende"));
+		assert.deepEqual(found.map((b) => b.source), ["interface: WAN\n---\nA\n  B", "C"]);
+	});
+
 	test("collects rules, flags duplicates across notes", () => {
 		const rec = (path, line, source) => {
 			const b = block(source, false);

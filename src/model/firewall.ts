@@ -585,7 +585,11 @@ export function findFirewallBlocks(text: string): FencedBlock[] {
 	return findFencedBlocks(text).filter((b) => b.lang === "homelab-firewall");
 }
 
-/** All fenced code blocks of a note's text, whatever their fence looks like (backticks or ~, three or more). */
+/**
+ * All fenced code blocks of a note's text, whatever their fence looks like (backticks or ~, three or
+ * more), also inside list items. The source comes without the indentation of the fence, as Obsidian
+ * passes it to the block.
+ */
 export function findFencedBlocks(text: string): FencedBlock[] {
 	const out: FencedBlock[] = [];
 	const lines = text.split(/\r?\n/);
@@ -596,18 +600,27 @@ export function findFencedBlocks(text: string): FencedBlock[] {
 		if (end > 0) i = end + 1;
 	}
 	let heading: string | undefined;
+	let inList = false;
 	for (; i < lines.length; i++) {
 		const l = lines[i];
-		const fence = /^\s{0,3}(`{3,}|~{3,})\s*([^\s`]*)/.exec(l);
+		const item = /^\s*(?:[-*+]|\d{1,9}[.)])\s/.test(l);
+		if (item) inList = true;
+		else if (/^\S/.test(l)) inList = false;
+		// Fence, maybe behind list markers; no backticks behind a backtick fence (that is inline code).
+		let fence = /^((?:\s*(?:[-*+]|\d{1,9}[.)])\s+)*\s*)(?:(`{3,})(?!.*`)|(~{3,}))\s*(\S*)/.exec(l);
+		// Four spaces outside of a list are an indented code block, not a fence.
+		if (fence && !inList && fence[1].length > 3) fence = null;
 		if (fence) {
-			const mark = fence[1];
-			const lang = fence[2];
+			const indent = fence[1].length;
+			const mark = fence[2] ?? fence[3];
+			const lang = fence[4];
 			const start = i;
 			const body: string[] = [];
 			for (i++; i < lines.length; i++) {
-				const close = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
-				if (close && close[1][0] === mark[0] && close[1].length >= mark.length) break;
-				body.push(lines[i]);
+				const close = /^(\s*)(`{3,}|~{3,})\s*$/.exec(lines[i]);
+				if (close && close[1].length <= indent + 3 && close[2][0] === mark[0] && close[2].length >= mark.length) break;
+				const own = /^\s*/.exec(lines[i])![0].length;
+				body.push(lines[i].slice(Math.min(indent, own)));
 			}
 			out.push({ lang, line: start + 1, heading, source: body.join("\n") });
 			continue;

@@ -78,8 +78,8 @@ function folderName(folder: string): string {
 
 /** A frontmatter value without its quotes and without a comment behind it (`1   # lower first`). */
 function plainValue(v: string): string {
-	const quoted = /^\s*(?:"([^"]*)"|'([^']*)')\s*(?:\s#.*)?$/.exec(v);
-	if (quoted) return quoted[1] ?? quoted[2];
+	const quoted = /^\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)')\s*(?:\s#.*)?$/.exec(v);
+	if (quoted) return quoted[1]?.replace(/\\(["\\])/g, "$1") ?? quoted[2].replace(/''/g, "'");
 	return v.replace(/(^|\s)#.*$/, "").trim();
 }
 
