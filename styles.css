@@ -2555,3 +2555,175 @@ details.hv-tb-tool[open] .hv-tb-tool-desc { display: block; }
 }
 .hv-suno-aside .block-language-suno.hv-sg-first > :not(.hv-sg-aside) { display: none; }
 .hv-side-col > .hv-side-suno:not(:first-child) { margin-top: var(--size-4-4); }
+
+/* ------------------------------------------- tables of learning notes (cssclasses: [learning]) */
+
+/* An open list instead of a grid: no vertical lines, fine dividers, the word first. The repeated
+   class outweighs Obsidian's own and theme rules for table cells. */
+.hv-lt { container: hv-lt / inline-size; margin: 1.25em 0 2em; }
+.hv-lt > table {
+	--hv-lt-line: var(--background-modifier-border);
+	--hv-lt-gap: 20px;
+	width: 100%;
+	margin: 0;
+	border: none;
+	border-collapse: collapse;
+	background: none;
+	line-height: 1.45;
+	font-size: 1em;
+}
+.hv-lt.hv-lt.hv-lt :is(thead, tbody, tr) { background: none; border: none; }
+.hv-lt tr { break-inside: avoid; }
+.hv-lt.hv-lt.hv-lt :is(th, td) {
+	border: none;
+	border-bottom: 1px solid var(--hv-lt-line);
+	background: none;
+	padding: 11px var(--hv-lt-gap) 11px 0;
+	text-align: left;
+	vertical-align: baseline;
+	min-width: 0;
+	max-width: none;
+	white-space: normal;
+	overflow-wrap: break-word;
+	word-break: normal;
+}
+.hv-lt.hv-lt.hv-lt :is(th, td):last-child { padding-right: 0; }
+/* In a table with furigana every Japanese line keeps room for them, so that all rows look alike. */
+.hv-lt:has(td:is(.hv-lt-title, .hv-lt-partner) rt) td.hv-lt-title[lang="ja"]::before,
+.hv-lt:has(td:is(.hv-lt-title, .hv-lt-partner) rt) td.hv-lt-partner[lang="ja"] > .hv-lt-v::before,
+.hv-lt:has(td.hv-lt-example rt) .hv-lt-example .hv-lt-line[lang="ja"]::before,
+.hv-lt:has(td.hv-lt-example rt) .hv-lt-example[lang="ja"] > .hv-lt-v::before,
+.hv-lt.is-forms:has(td rt) .hv-lt-other:is([lang="ja"], .is-empty) > .hv-lt-v::before {
+	content: ""; display: inline-block; width: 0; height: calc(0.88em + 14px);
+}
+.hv-lt.hv-lt.hv-lt tbody tr:last-child > td { border-bottom: none; }
+.hv-lt.hv-lt.hv-lt th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	padding-top: 8px;
+	padding-bottom: 8px;
+	background: var(--background-primary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: 500;
+	hyphens: auto;
+}
+.hv-lt.hv-lt.hv-lt :is(th, td).hv-lt-nr { white-space: nowrap; }
+.hv-lt.hv-lt.hv-lt.is-tight :is(th, td):not(.hv-lt-nr) { overflow-wrap: anywhere; }
+
+/* Text */
+.hv-lt [lang="ja"] {
+	font-family: "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Meiryo", var(--font-text), sans-serif;
+	font-size: 1.1em;
+}
+.hv-lt ruby { ruby-align: center; }
+.hv-lt ruby.hv-lt-wide { ruby-align: start; }
+/* The word takes its own width only, the furigana reach over the kana after it. */
+.hv-lt ruby.hv-lt-over { display: inline-block; position: relative; padding-top: 11px; line-height: 1; }
+.hv-lt ruby.hv-lt-over > rt { display: block; position: absolute; left: 0; bottom: calc(100% - 10px); white-space: nowrap; }
+.hv-lt rt { font-size: max(10.5px, 0.55em); line-height: 1.1; letter-spacing: -0.03em; font-feature-settings: "palt"; font-weight: 400; color: var(--text-muted); user-select: none; -webkit-user-select: none; }
+.hv-lt .hv-lt-line { display: block; }
+.hv-lt .hv-lt-unit { white-space: nowrap; }
+.hv-lt .hv-lt-item:not(.is-long) { white-space: nowrap; }
+.hv-lt .hv-lt-okurigana { color: var(--text-muted); font-feature-settings: "palt"; }
+.hv-lt.hv-lt.hv-lt td.is-empty { color: var(--text-faint); }
+.hv-lt.hv-lt.hv-lt td.hv-lt-title { font-weight: 600; }
+.hv-lt.hv-lt.hv-lt td:is(.hv-lt-title, .hv-lt-partner)[lang="ja"] { font-size: 1.35em; font-weight: 500; line-height: 1.35; }
+.hv-lt .hv-lt-sub { font-size: calc(1em / 1.35); font-weight: 400; line-height: 1.4; margin-top: 2px; }
+.hv-lt .hv-lt-sub:not([lang="ja"]) { font-family: var(--font-text); }
+.hv-lt .hv-lt-sub-reading { color: var(--text-muted); }
+.hv-lt.hv-lt.hv-lt :is(td, th).hv-lt-nr { width: 1%; padding-right: 14px; }
+.hv-lt.hv-lt.hv-lt td.hv-lt-nr { color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+
+/* Example sentences: Japanese first, the translation quieter; the practised word in the accent colour */
+.hv-lt .hv-lt-example [lang="ja"] { line-height: 1.75; word-break: auto-phrase; }
+.hv-lt .hv-lt-example .hv-lt-line:not([lang="ja"]) { color: var(--text-muted); font-size: 0.93em; }
+.hv-lt .hv-lt-example [lang="ja"] :is(b, strong) { color: var(--text-accent); font-weight: 600; }
+.hv-lt.is-vocab.is-vocab.is-vocab .hv-lt-title { width: 22%; }
+.hv-lt.is-vocab.is-vocab.is-vocab .hv-lt-meaning { width: 22%; }
+.hv-lt.is-pairs.is-pairs.is-pairs :is(.hv-lt-title, .hv-lt-partner) { width: 23%; }
+.hv-lt.is-pairs.is-pairs.is-pairs .hv-lt-meaning { width: 27%; }
+
+.hv-lt.is-pairs.is-pairs.is-pairs :is(td, th).hv-lt-partner { padding-left: 16px; }
+
+/* Verb and adjective forms: one line per form */
+.hv-lt.is-forms > table { --hv-lt-gap: 14px; }
+.hv-lt.is-forms.is-forms.is-forms .hv-lt-title { width: 25%; }
+.hv-lt.is-forms.is-forms.is-forms td.hv-lt-other[lang="ja"] { font-size: 1em; word-break: auto-phrase; }
+
+/* Kanji: the character stands beside its entry, at every width; the components have their own column. */
+.hv-lt.hv-lt.hv-lt.is-kanji > table, .hv-lt.hv-lt.hv-lt.is-kanji > table > tbody { display: block; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > thead { display: none; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr { display: grid; grid-template: auto auto auto 1fr / 76px minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 20px; align-items: baseline; padding: 18px 0; border-bottom: 1px solid var(--hv-lt-line); }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr:last-child { border-bottom: none; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-c { grid-column: 2; display: block; width: auto; padding: 0; border: none; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-c.is-empty { display: none; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-title { grid-column: 1; grid-row: 1 / span 4; align-self: start; font-size: 2.9em; font-weight: 400; line-height: 1.1; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-title.is-word { font-size: 1.3em; line-height: 1.35; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-meaning { font-weight: 600; font-size: 1.1em; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-parts { grid-column: 3; grid-row: 1 / span 4; align-self: start; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-c:not(.hv-lt-title, .hv-lt-meaning, .is-empty) { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: baseline; margin-top: 6px; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-c.hv-lt-parts { grid-template-columns: 38px minmax(0, 1fr); margin-top: 0; }
+.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-c.hv-lt-other:not(.is-empty) { grid-template-columns: fit-content(110px) minmax(0, 1fr); column-gap: 12px; }
+.hv-lt.hv-lt.hv-lt.is-kanji td:not(.hv-lt-title, .hv-lt-meaning)::before { content: attr(data-label); color: var(--text-muted); font-family: var(--font-text); font-size: var(--font-ui-smaller); }
+.hv-lt.is-kanji .hv-lt-sub-strokes { font-size: 12px; line-height: 1.4; color: var(--text-muted); margin-top: 6px; }
+.hv-lt.is-kanji .hv-lt-parts { color: var(--text-muted); }
+.hv-lt.is-kanji .hv-lt-parts [lang="ja"] { color: var(--text-normal); }
+.hv-lt.is-kanji .hv-lt-parts .hv-lt-line { padding-left: 1.4em; text-indent: -1.4em; hyphens: auto; }
+.hv-lt.is-kanji .hv-lt-words { line-height: 1.9; }
+
+/* Narrow panes and phones: every row becomes an entry of an open list; empty cells are left out. */
+@container hv-lt (max-width: 599px) {
+	.hv-lt.hv-lt.hv-lt.is-list:is(.is-vocab, .is-pairs, .is-plain) > table, .hv-lt.hv-lt.hv-lt.is-list:is(.is-vocab, .is-pairs, .is-plain) > table > tbody { display: block; }
+	.hv-lt.hv-lt.hv-lt.is-list:is(.is-vocab, .is-pairs, .is-plain) > table > thead { display: none; }
+	.hv-lt.hv-lt.hv-lt.is-list:is(.is-vocab, .is-pairs, .is-plain) > table > tbody > tr { display: grid; column-gap: 16px; row-gap: 5px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--hv-lt-line); }
+	.hv-lt.hv-lt.hv-lt.is-list:is(.is-vocab, .is-pairs, .is-plain) > table > tbody > tr:last-child { border-bottom: none; }
+	.hv-lt.hv-lt.hv-lt.is-list:is(.is-vocab, .is-pairs, .is-plain) > table > tbody > tr > td.hv-lt-c { display: block; width: auto; padding: 0; border: none; }
+	.hv-lt.hv-lt.hv-lt.is-list:is(.is-vocab, .is-pairs, .is-plain) > table > tbody > tr > td.hv-lt-c.is-empty { display: none; }
+
+	.hv-lt.hv-lt.hv-lt.is-vocab > table > tbody > tr { grid-template-columns: minmax(0, 1fr) auto; }
+	.hv-lt.hv-lt.hv-lt.is-vocab td.hv-lt-nr { grid-row: 1; grid-column: 2; }
+	.hv-lt.hv-lt.hv-lt.is-vocab td.hv-lt-title { grid-row: 1; grid-column: 1; }
+	.hv-lt.hv-lt.hv-lt.is-vocab td:not(.hv-lt-nr, .hv-lt-title) { grid-column: 1 / -1; }
+	.hv-lt.is-vocab .hv-lt-sub-reading { display: inline-block; margin: 0 0 0 0.8em; }
+
+	/* The word with its meaning on the left, the counterpart with its meaning on the right */
+	.hv-lt.hv-lt.hv-lt.is-pairs > table > tbody > tr > td.hv-lt-partner { padding-left: 0; }
+	.hv-lt.hv-lt.hv-lt.is-pairs > table > tbody > tr { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 2px; }
+	.hv-lt.hv-lt.hv-lt.is-pairs td { grid-column: 1 / -1; }
+	.hv-lt.hv-lt.hv-lt.is-pairs td.hv-lt-title { grid-area: 1 / 1; }
+	.hv-lt.hv-lt.hv-lt.is-pairs td.hv-lt-partner { grid-area: 1 / 2; }
+	.hv-lt.hv-lt.hv-lt.is-pairs td.hv-lt-meaning { grid-area: 2 / 1; align-self: start; }
+	.hv-lt.hv-lt.hv-lt.is-pairs td.hv-lt-partner ~ td.hv-lt-meaning { grid-area: 2 / 2; }
+
+	.hv-lt.hv-lt.hv-lt.is-plain.is-list > table > tbody > tr { grid-template-columns: minmax(0, 1fr); }
+	.hv-lt.hv-lt.hv-lt.is-list:is(.is-plain, .is-vocab, .is-pairs) > table > tbody > tr > td.hv-lt-c:is(.hv-lt-other, .hv-lt-reading, .hv-lt-strokes, .hv-lt-readings, .hv-lt-parts, .hv-lt-words):not(.is-empty),
+	.hv-lt.hv-lt.hv-lt.is-plain.is-list > table > tbody > tr > td.hv-lt-c:not(.hv-lt-title, .is-empty) { display: grid; grid-template-columns: minmax(0, 38%) minmax(0, 1fr); column-gap: 12px; align-items: baseline; }
+	.hv-lt.hv-lt.hv-lt.is-list:is(.is-vocab, .is-pairs) td:is(.hv-lt-other, .hv-lt-reading, .hv-lt-strokes, .hv-lt-readings, .hv-lt-parts, .hv-lt-words)::before,
+	.hv-lt.hv-lt.hv-lt.is-plain.is-list td:not(.hv-lt-title)::before { content: attr(data-label); color: var(--text-muted); font-family: var(--font-text); font-size: var(--font-ui-smaller); }
+
+	.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr { grid-template: none / 64px minmax(0, 1fr); column-gap: 16px; padding: 16px 0; }
+	.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-title.is-word { font-size: 1.2em; }
+	.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-title:not(.is-word) { font-size: 2.4em; }
+	.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-title { grid-row: 1 / span 9; }
+	.hv-lt.hv-lt.hv-lt.is-kanji > table > tbody > tr > td.hv-lt-c.hv-lt-parts { grid-column: 2; grid-row: auto; grid-template-columns: 54px minmax(0, 1fr); margin-top: 6px; order: 1; }
+}
+/* Verb forms need the width of a whole pane as a table. In the text column the verb stands on the left,
+   its forms beside it, three in a row. */
+@container hv-lt (max-width: 859px) {
+	.hv-lt.hv-lt.hv-lt.is-forms > table, .hv-lt.hv-lt.hv-lt.is-forms > table > tbody { display: block; }
+	.hv-lt.hv-lt.hv-lt.is-forms > table > thead { display: none; }
+	.hv-lt.hv-lt.hv-lt.is-forms > table > tbody > tr { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); gap: 0 20px; align-items: baseline; padding: 16px 0 4px; border-bottom: 1px solid var(--hv-lt-line); }
+	.hv-lt.hv-lt.hv-lt.is-forms > table > tbody > tr:last-child { border-bottom: none; }
+	.hv-lt.hv-lt.hv-lt.is-forms > table > tbody > tr > td.hv-lt-c { display: block; width: auto; padding: 0 0 14px; border: none; }
+	.hv-lt.hv-lt.hv-lt.is-forms > table > tbody > tr > td.hv-lt-c:empty { display: none; }
+	.hv-lt.hv-lt.hv-lt.is-forms > table > tbody > tr > td.hv-lt-title { grid-column: 1; grid-row: 1 / span 9; align-self: start; }
+	.hv-lt.hv-lt.hv-lt.is-forms td:not(.hv-lt-title)::before { content: attr(data-label); display: block; color: var(--text-muted); font-family: var(--font-text); font-size: var(--font-ui-smaller); line-height: 1.4; }
+}
+/* Phones: one line per form, its name on the left */
+@container hv-lt (max-width: 519px) {
+	.hv-lt.hv-lt.hv-lt.is-forms > table > tbody > tr { grid-template-columns: minmax(0, 1fr); padding: 14px 0; }
+	.hv-lt.hv-lt.hv-lt.is-forms > table > tbody > tr > td.hv-lt-title { grid-row: auto; padding-bottom: 10px; }
+	.hv-lt.hv-lt.hv-lt.is-forms > table > tbody > tr > td.hv-lt-c:not(.hv-lt-title, :empty) { display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); column-gap: 12px; align-items: baseline; padding: 0 0 4px; }
+}

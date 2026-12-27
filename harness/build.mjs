@@ -49,6 +49,13 @@ for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith(".md")).sort()
 	}
 }
 
+// Learning notes (cssclasses: [learning]): the harness renders their headings, paragraphs and tables.
+const learning = [];
+for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith(".md")).sort()) {
+	const text = fs.readFileSync(path.join(fixtures, f), "utf8");
+	if (/^cssclasses: \[learning\]$/m.test(text)) learning.push({ path: f, text: text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "") });
+}
+
 // Note texts with homelab-firewall blocks (the collection view reads the blocks of all fixtures).
 const texts = [];
 for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith(".md")).sort()) {
@@ -78,7 +85,7 @@ await esbuild.build({
 	format: "iife",
 	target: "es2020",
 	outfile: path.join(out, "harness.js"),
-	define: { __RECORDS__: JSON.stringify(records), __TREES__: JSON.stringify(trees), __FLOWS__: JSON.stringify(flows), __TEXTS__: JSON.stringify(texts), __NAVS__: JSON.stringify(navs), __TABLES__: JSON.stringify(tables), __SONGS__: JSON.stringify(songs) },
+	define: { __RECORDS__: JSON.stringify(records), __TREES__: JSON.stringify(trees), __FLOWS__: JSON.stringify(flows), __TEXTS__: JSON.stringify(texts), __NAVS__: JSON.stringify(navs), __TABLES__: JSON.stringify(tables), __SONGS__: JSON.stringify(songs), __LEARNING__: JSON.stringify(learning) },
 	logLevel: "warning",
 });
 

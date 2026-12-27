@@ -3,6 +3,7 @@
  * page that imitates Obsidian's reading view. Parameters:
  *   ?view=card-vm|card-app|card-pbs|card-firewall|card-switch|card-error|card-energy|card-ha|card-ha-scripts|card-ha-registry|
  *         backups|schedule|network|energy|ha|ha-matrix|ha-deviations|tree|tree-error|flow|firewall (&file=<fixture>)|
+ *         learning|learning-plain (&file=<fixture>; plain: the tables as Obsidian shows them)|
  *         tables|table-<kind> (toc, facts, fields, tools, parts, versions, steps, compare, decisions, problems, commands)
  *   &theme=light|dark   &now=2026-11-26T15:00:00+01:00
  */
@@ -29,6 +30,7 @@ import { renderFirewallBlock, renderFirewallView } from "../src/render/firewall"
 import { parseNav, sortSets } from "../src/nav/model";
 import { renderNavPanel, expandTo, NavState } from "../src/nav/render";
 import { parseTable, tableKind, tableOptions } from "../src/model/tables";
+import { decorateLearningTable } from "../src/render/learning";
 import { renderTable } from "../src/render/tables";
 import { ALBUM_KEY, PERSONA_KEY, Release, albumTracks, discography, findCodeBlocks, findLyrics, parseAlbum, parseImagePrompt, parsePersona, parseSuno, parseTracklist, toggleRc } from "../src/model/song";
 import { renderSongCard, renderAlbum, renderAnnotationsBlock, renderDiscography, renderImagePrompt, renderLyrics, renderPersona, renderSuno, renderTracklist } from "../src/render/song";
@@ -41,6 +43,7 @@ declare const __FLOWS__: { path: string; source: string }[];
 declare const __TEXTS__: { path: string; text: string }[];
 declare const __NAVS__: { path: string; text: string }[];
 declare const __TABLES__: { path: string; lang: string; source: string; heading?: string }[];
+declare const __LEARNING__: { path: string; text: string }[];
 declare const __SONGS__: { path: string; text: string }[];
 
 // Simplified Lucide icons (24×24, stroke), as Obsidian's setIcon would render them.
@@ -184,6 +187,27 @@ const env: RenderEnv = {
 	image: (link) => ({ src: link, target: noteRef(link) }),
 };
 
+/** Headings, paragraphs and tables of a fixture as Obsidian's reading view builds them (cells hold inline HTML). */
+function learningNote(name: string, text: string) {
+	header(name, [["cssclasses", "learning"]]);
+	for (const block of text.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean)) {
+		const h = /^(#{2,3}) (.+)$/.exec(block);
+		if (h) el(el(sizer, "div", `el-h${h[1].length}`), h[1].length === 2 ? "h2" : "h3", { text: h[2] });
+		else if (block.startsWith("|")) {
+			const [head, , ...body] = block.split("\n").map((l) => l.replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+			const table = el(el(sizer, "div", "el-table"), "table");
+			const tr = el(el(table, "thead"), "tr");
+			for (const c of head) el(tr, "th", { text: c });
+			const tbody = el(table, "tbody");
+			for (const r of body) {
+				const row = el(tbody, "tr");
+				// Static markup of the fixture, not user data.
+				for (const c of r) el(row, "td").innerHTML = c;
+			}
+		} else if (!block.startsWith("# ")) el(el(sizer, "div", "el-p"), "p", { text: block });
+	}
+}
+
 const index = buildIndex(__RECORDS__);
 const page = document.getElementById("page") as HTMLElement;
 const sizer = el(page, "div", "markdown-preview-sizer");
@@ -319,6 +343,11 @@ else if (view === "tree" || view === "tree-error") {
 		jobs.push(renderFlow(c, parseFlow(body, opts, bodyLine), opts, env, state));
 	}
 	pending = Promise.all(jobs);
+} else if (view === "learning" || view === "learning-plain") {
+	const note = __LEARNING__.find((n) => n.path === (params.get("file") ?? "Beispiel-Lernen.md"))!;
+	page.classList.add("learning");
+	learningNote(note.path.replace(/\.md$/, ""), note.text);
+	if (view === "learning") sizer.querySelectorAll<HTMLElement>("table").forEach((t) => decorateLearningTable(t));
 } else if (view === "ha")
 	block("Home Assistant", "homelab-ha", (c) => renderHa(c, index.ha, index, env, haOptions(null).opts, {}));
 else if (view === "ha-matrix")
