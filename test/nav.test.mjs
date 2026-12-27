@@ -129,3 +129,15 @@ describe("sets", () => {
 		assert.equal(navFolder("a/b/_nav.md"), "a/b");
 	});
 });
+
+test("readonly: notes of the set are read-only, the _nav.md and nested sets are not", () => {
+	const nav = (fm, path) => core.parseNav(`---\n${fm}\n---\n- [[A]]\n`, path);
+	const sets = [nav("readonly: true", "L/_nav.md"), nav("title: Sub", "L/Sub/_nav.md"), nav("title: O", "O/_nav.md"), nav("nur-lesen: ja # erzeugt", "P/_nav.md")];
+	assert.deepEqual(sets.map((s) => s.readonly), [true, false, false, true]);
+	assert.deepEqual(sets.flatMap((s) => s.issues), []);
+	const ro = (p) => core.isReadOnlyPath(sets, p);
+	assert.deepEqual(["L/A.md", "L/x/A.md", "P/A.md"].map(ro), [true, true, true]);
+	assert.deepEqual(["L/_nav.md", "L/Sub/A.md", "O/A.md", "LL/A.md", "A.md"].map(ro), [false, false, false, false, false]);
+	assert.equal(nav("readonly: vielleicht", "L/_nav.md").issues.length, 1);
+	assert.equal(nav("readonly: vielleicht", "L/_nav.md").readonly, false);
+});

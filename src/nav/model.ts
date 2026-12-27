@@ -47,19 +47,25 @@ export interface NavSet {
 	title: string;
 	icon: string | null;
 	order: number | null;
+	/** `readonly: true`: the notes of the set open in reading view only. */
+	readonly: boolean;
 	sections: NavSection[];
 	issues: NavIssue[];
 }
 
 /** Frontmatter keys: canonical English names, German names accepted as well. */
-const FM_KEYS: Record<string, "title" | "icon" | "order"> = {
+const FM_KEYS: Record<string, "title" | "icon" | "order" | "readonly"> = {
 	title: "title",
 	titel: "title",
 	icon: "icon",
 	symbol: "icon",
 	order: "order",
 	reihenfolge: "order",
+	readonly: "readonly",
+	"nur-lesen": "readonly",
 };
+const YES = new Set(["true", "ja", "yes"]);
+const NO = new Set(["false", "nein", "no", ""]);
 /** Obsidian's own properties, ignored without a warning. */
 const FM_IGNORED = new Set(["tags", "tag", "aliases", "alias", "cssclasses", "cssclass", "publish", "stand", "agent"]);
 
@@ -206,6 +212,7 @@ export function parseNav(text: string, path: string): NavSet {
 	let title: string | null = null;
 	let icon: string | null = null;
 	let order: number | null = null;
+	let readonly = false;
 	let i = 0;
 
 	// Frontmatter: simple `key: value` lines; list continuations and nested values are skipped.
@@ -231,12 +238,15 @@ export function parseNav(text: string, path: string): NavSet {
 				const value = plainValue(m[2]);
 				const known = FM_KEYS[lower];
 				if (!known) {
-					if (!FM_IGNORED.has(lower)) issues.push({ line: j + 1, message: `unbekannte Angabe „${key}“ (bekannt: title, icon, order)` });
+					if (!FM_IGNORED.has(lower)) issues.push({ line: j + 1, message: `unbekannte Angabe „${key}“ (bekannt: title, icon, order, readonly)` });
 					continue;
 				}
 				if (known === "title") title = value || null;
 				else if (known === "icon") icon = value || null;
-				else if (value) {
+				else if (known === "readonly") {
+					readonly = YES.has(value.toLowerCase());
+					if (!readonly && !NO.has(value.toLowerCase())) issues.push({ line: j + 1, message: `${key} muss true oder false sein, nicht „${value}“` });
+				} else if (value) {
 					const n = Number(value);
 					if (Number.isFinite(n)) order = n;
 					else issues.push({ line: j + 1, message: `order muss eine Zahl sein, nicht „${value}“` });
@@ -335,7 +345,7 @@ export function parseNav(text: string, path: string): NavSet {
 	}
 
 	const kept = sections.filter((s) => s.items.length || s.title);
-	return { path, folder, title: title || folderName(folder), icon, order, sections: kept, issues };
+	return { path, folder, title: title || folderName(folder), icon, order, readonly, sections: kept, issues };
 }
 
 /** Sets in display order: `order` first (lower first, without order last), then by title. */
@@ -349,13 +359,21 @@ export function sortSets(sets: NavSet[]): NavSet[] {
 }
 
 /** The set whose folder holds `notePath` most closely (nearest `_nav.md` above the note). */
-export function setForPath(sets: NavSet[], notePath: string): NavSet | undefined {
-	let best: NavSet | undefined;
+export function setForPath<T extends Pick<NavSet, "folder">>(sets: T[], notePath: string): T | undefined {
+	let best: T | undefined;
 	for (const s of sets) {
 		const inside = s.folder === "" || notePath.startsWith(s.folder + "/");
 		if (inside && (!best || s.folder.length > best.folder.length)) best = s;
 	}
 	return best;
+}
+
+/**
+ * Whether the note at `notePath` opens in reading view only: its set (nearest `_nav.md` above it)
+ * says `readonly`. The `_nav.md` itself stays editable, so that the setting can be taken back.
+ */
+export function isReadOnlyPath(sets: Pick<NavSet, "folder" | "readonly">[], notePath: string): boolean {
+	return !isNavPath(notePath) && setForPath(sets, notePath)?.readonly === true;
 }
 
 /** Every item with its ancestors, depth first. */

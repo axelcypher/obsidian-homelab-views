@@ -714,8 +714,8 @@ Paragraphs are notes for whoever edits the file; the panel ignores them.
   are groups. `[[Note#Heading]]` opens the heading, `[text](https://…)` opens the browser.
 - Links resolve like any link from the `_nav.md` (relative to its folder); write ambiguous basenames
   with their path. Links without a note are marked (orange, “Links ohne Notiz” with the line number,
-  click opens the `_nav.md`). Code blocks and `%% … %%` comments are skipped. `title`, `icon`, `order`
-  may also be written `titel`, `symbol`, `reihenfolge`; other frontmatter keys (except tags, aliases,
+  click opens the `_nav.md`). Code blocks and `%% … %%` comments are skipped. `title`, `icon`, `order`,
+  `readonly` may also be written `titel`, `symbol`, `reihenfolge`, `nur-lesen`; other frontmatter keys (except tags, aliases,
   cssclasses) are reported.
 - Click opens a note (Ctrl/Cmd or middle click: new tab), hover shows the preview, right click the
   file menu. The open note is highlighted and its branch opened; with “Set folgt der Notiz” a
@@ -732,6 +732,14 @@ Paragraphs are notes for whoever edits the file; the panel ignores them.
 closed until then. A new `_nav.md` adds a tab, a deleted one closes its tab (while the navigation is open). A panel that Obsidian left as “plugin
 no longer active” placeholder is rebuilt on start. `scripts/validate-vault.mjs` checks every `_nav.md`: lines it cannot read and
 links that resolve to no note or to more than one.
+
+**Read-only sets.** `readonly: true` (or `nur-lesen: true`) in the frontmatter of a `_nav.md` keeps the
+notes of its folder in reading view, also on mobile and however they are opened (link, search, history,
+new tab). The edit button is hidden and the command to switch the mode does nothing. The next note in the
+same tab gets back the mode the tab had before. The `_nav.md` itself stays editable, a folder with its own
+`_nav.md` follows that one, and the setting only works while the plugin shows the navigation. Notes
+outside the folder stay as they are, even if the set links to them. What Obsidian's reading view lets you
+change (checkboxes, properties, the title) and the editor of canvas cards are not blocked.
 
 **Shared with Work Cards.** The module `src/nav/` is the same in
 [obsidian-work-cards](https://github.com/axelcypher/obsidian-work-cards); change it in one repo and

@@ -11,7 +11,8 @@
  */
 import { ItemView, Keymap, MarkdownView, Menu, Plugin, TFile, TFolder, WorkspaceLeaf, debounce, setIcon } from "obsidian";
 import type { ViewStateResult } from "obsidian";
-import { NAV_FILE, NavSet, isNavPath, parseNav, setForPath, sortSets } from "./model";
+import { NAV_FILE, NavSet, isNavPath, isReadOnlyPath, parseNav, setForPath, sortSets } from "./model";
+import { ReadOnlyNotes } from "./readonly";
 import { NavEnv, NavState, NoteLink, expandTo, renderNavPanel, setHas } from "./render";
 
 /** Plugins with this module, by priority. */
@@ -61,16 +62,23 @@ export class DocNav {
 	/** Sets that had their chance of a panel: a missing one was closed by the user and stays closed. */
 	private offered = new Set<string>();
 	readonly refresh = debounce(() => void this.setsChanged(), 200, true);
+	private readOnly: ReadOnlyNotes;
+	/** Folders of the last session: Obsidian restores the tabs before the `_nav.md` files are read. */
+	private lastSets: Pick<NavSet, "folder" | "readonly">[] = [];
 	private rescan = debounce(() => void this.scan(), 300, true);
 
 	constructor(
 		readonly plugin: Plugin,
 		readonly cfg: DocNavConfig,
-	) {}
+	) {
+		this.readOnly = new ReadOnlyNotes(plugin.app, (path) => this.active() && isReadOnlyPath(this.ready ? [...this.sets.values()] : this.lastSets, path));
+	}
 
 	load(): void {
 		const { plugin, cfg } = this;
 		const { app } = plugin;
+		this.lastSets = this.loadLastSets();
+		this.readOnly.load();
 		plugin.registerView(cfg.viewType, (leaf) => new DocNavView(leaf, this));
 		this.ribbon = plugin.addRibbonIcon("list-tree", "Doku-Navigation öffnen", () => void this.open());
 		plugin.addCommand({
@@ -121,6 +129,7 @@ export class DocNav {
 			this.offered = new Set(this.loadOffered() ?? this.sets.keys());
 			this.saveOffered();
 			this.ready = true;
+			this.saveLastSets();
 			this.announce();
 			this.update();
 			await this.revive();
@@ -132,6 +141,7 @@ export class DocNav {
 
 	unload(): void {
 		this.unloading = true;
+		this.readOnly.unload();
 		this.announce();
 	}
 
@@ -164,6 +174,7 @@ export class DocNav {
 
 	private update(): void {
 		if (this.ribbon) this.ribbon.style.display = this.active() ? "" : "none";
+		this.readOnly.apply();
 		this.renderViews(false);
 	}
 
@@ -281,8 +292,21 @@ export class DocNav {
 		(this.plugin.app as unknown as LocalStore).saveLocalStorage?.(`${this.cfg.viewType}-offered`, [...this.offered]);
 	}
 
+	private loadLastSets(): Pick<NavSet, "folder" | "readonly">[] {
+		const saved: unknown = (this.plugin.app as unknown as LocalStore).loadLocalStorage?.(`${this.cfg.viewType}-sets`);
+		if (!Array.isArray(saved)) return [];
+		return (saved as ({ folder?: unknown; readonly?: unknown } | null)[]).map((s) => ({ folder: String(s?.folder ?? ""), readonly: s?.readonly === true }));
+	}
+
+	private saveLastSets(): void {
+		const sets = [...this.sets.values()].map(({ folder, readonly }) => ({ folder, readonly }));
+		(this.plugin.app as unknown as LocalStore).saveLocalStorage?.(`${this.cfg.viewType}-sets`, sets);
+	}
+
 	/** Sets were read, changed or removed: adjust the panels (when the navigation is open) and redraw. */
 	private async setsChanged(): Promise<void> {
+		if (this.ready) this.saveLastSets();
+		this.readOnly.apply();
 		if (this.ready && this.leaves().length) await this.syncLeaves("new");
 		this.renderViews(false);
 	}
