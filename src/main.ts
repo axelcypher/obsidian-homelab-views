@@ -25,6 +25,8 @@ import { firewallOptions, hasFirewallRules, parseFirewall, splitFirewallSource }
 import { renderFirewallBlock, renderFirewallView } from "./render/firewall";
 import { DocNav } from "./nav/view";
 import { TableKind, parseTable, tableKind, tableOptions } from "./model/tables";
+import { decorateLearningTable } from "./render/learning";
+import { isLearningNote } from "./model/learning";
 import { renderTable } from "./render/tables";
 import { ALBUM_KEY, PERSONA_KEY, SONG_BLOCKS, discography, findCodeBlocks, findLyrics, parseAlbum, parseDiscography, parseImagePrompt, parsePersona, parseSuno, parseTracklist, sameBlock, toggleRc } from "./model/song";
 import { LYRICS_VIEW_OFF, LyricsView, renderAnnotationsBlock, renderDiscography, renderImagePrompt, renderLyrics, renderTracklist } from "./render/song";
@@ -124,6 +126,15 @@ export default class HomelabViewsPlugin extends Plugin {
 		// Reading view re-renders can drop the card from the header; put it back.
 		this.registerMarkdownPostProcessor((_el, ctx) => {
 			if (ctx.frontmatter) this.scheduleCards();
+		});
+
+		// Notes with `cssclasses: [learning]`: ordinary Markdown tables as readable word lists.
+		this.registerMarkdownPostProcessor((root, ctx) => {
+			if (!isLearningNote(ctx.frontmatter)) return;
+			root.querySelectorAll<HTMLElement>("table").forEach((t) => {
+				// Tables of blocks (our own and other plugins') keep their look.
+				if (!t.closest('.hv-root, [class*="block-language-"]')) decorateLearningTable(t);
+			});
 		});
 
 		const { metadataCache, vault, workspace } = this.app;

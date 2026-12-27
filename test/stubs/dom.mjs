@@ -3,12 +3,15 @@
 class Text {
 	constructor(data) {
 		this.textContent = data;
+		this.nodeType = 3;
 	}
 }
 
 export class Element {
 	constructor(tag) {
 		this.tag = tag;
+		this.tagName = tag.toUpperCase();
+		this.nodeType = 1;
 		this.ownerDocument = document;
 		this.parentNode = null;
 		this.childNodes = [];

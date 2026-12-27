@@ -572,6 +572,24 @@ a case must be notes with a `monitoring` block. `scripts/validate-vault.mjs` wit
 app (names, levels, annotation `doku` = the note of the case) and with the Gatus configuration (names
 and groups).
 
+## Learning notes
+
+Ordinary Markdown tables in notes with `cssclasses: [learning]` become open, readable lists in the
+reading view; there is no code block and nothing to change in the note. The column headings decide
+the layout (`src/model/learning.ts`):
+
+- **Word lists** (`Lesung` or `Beispiel`): the reading moves below the word, the example shows the
+  Japanese sentence above its translation (`Japanisch<br>Deutsch`), bold is the practised word.
+- **Forms** (`Bedeutung` and at least three other columns): the meaning moves below the verb.
+- **Kanji** (first column `Kanji`, with `On`/`Kun`): a list at every width, the character with its strokes
+  on the left, meaning, readings and words beside it, one component per line.
+- **Pairs** (`Gegenstück`) and all other tables keep their columns.
+
+Where the table has less than 600 px (phones, narrow panes) each row becomes a list entry with the first
+column as its title, and empty cells are left out (forms keep a dash that is written there); tables with two columns stay tables. Forms are such a
+list below 860 px, so also in a text column of normal width. Japanese text gets `lang="ja"` and a Japanese font. In Live Preview the
+tables of the note stay Obsidian's own.
+
 ## Songs and personas
 
 For the song texts of the project Raptured Drum (Suno). Nine cards, one lyrics text:
