@@ -79,6 +79,16 @@ export function hasScheduleSections(data: CardData): boolean {
 	return data.backups.length > 0 || (data.tasks?.length ?? 0) > 0;
 }
 
+/** The compact card in the side column: only backups and tasks, everything else stays in the card at the top. */
+export const SIDE_CARD: Readonly<CardOptions> = {
+	app: false,
+	energy: false,
+	network: false,
+	ha: false,
+	monitoring: false,
+	compact: true,
+};
+
 export function renderNoteCard(
 	parent: HTMLElement,
 	data: CardData,

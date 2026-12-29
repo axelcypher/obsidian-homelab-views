@@ -8,7 +8,7 @@
  *   &theme=light|dark   &now=2026-11-26T15:00:00+01:00
  */
 import { buildIndex, NoteRecord, noteRef } from "../src/core";
-import { CardOptions, renderNoteCard } from "../src/render/card";
+import { CardOptions, SIDE_CARD, renderNoteCard } from "../src/render/card";
 import { renderBackups } from "../src/render/backups";
 import { renderSchedule } from "../src/render/schedule";
 import { renderTasks } from "../src/render/tasks";
@@ -244,7 +244,7 @@ function card(path: string, opts: CardOptions = {}, side = false) {
 		head.prepend(anchor);
 		const col = el(anchor, "div", "hv-side-col");
 		col.style.left = `${anchor.getBoundingClientRect().width + 32}px`;
-		renderNoteCard(col, { note, ...data }, index, env, { app: false, energy: false, network: false, ha: false, compact: true });
+		renderNoteCard(col, { note, ...data }, index, env, SIDE_CARD);
 	}
 	const p = el(sizer, "div", "markdown-rendered");
 	el(p, "p", { text: "Erfundene Beispieldaten für die Homelab Views. Der Text der Notiz folgt unter der Karte." });
