@@ -59,6 +59,15 @@ ${block("b", "    copy-of: j")}`),
 		assert.ok(!isPrivatePath("x/privat/y.md"));
 	});
 
+	test("path / is the whole host: duplicate with an app without a path", () => {
+		const app = (name, path) => ({ schema: 2, kind: "app", name, "runs-on": ["vm"], hostnames: [{ name: "shared.example", entry: "intern", target: "10.0.0.1:443", ...(path ? { path } : {}) }] });
+		const index = buildIndex([
+			{ path: "a.md", frontmatter: { "network-flow": app("a") } },
+			{ path: "b.md", frontmatter: { "network-flow": app("b", "/") } },
+		]);
+		assert.deepEqual(index.network.map((e) => e.issues.map((i) => i.field)), [["network-flow.hostnames[0].name"], ["network-flow.hostnames[0].name"]]);
+	});
+
 	test("duplicate hostname with the same path is a warning; different paths are fine", () => {
 		const app = (name, path) => ({ schema: 2, kind: "app", name, "runs-on": ["vm"], hostnames: [{ name: "shared.example", entry: "intern", target: "10.0.0.1:443", ...(path ? { path } : {}) }] });
 		const dup = buildIndex([

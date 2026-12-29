@@ -380,7 +380,7 @@ function validateApp(raw: Raw, c: Checker, res: NetworkResource, schema: number)
 				if (path !== undefined && !PATH.test(path)) {
 					hc.error("path", `${show(path)}: beginnt mit /, endet nicht mit /, ohne Leerzeichen, ?, # und // (z. B. /figures)`);
 					path = undefined;
-				}
+				} else if (path === "/") path = undefined; // the whole host, like a hostname without a path
 			}
 			const fallback = schema >= 6 ? hc.bool(h, "fallback") === true || undefined : undefined;
 			if (name) res.hostnames?.push({ name, entry, cloudflare, target, traefik, path, ...(fallback ? { fallback } : {}) });
