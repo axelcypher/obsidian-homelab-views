@@ -10,6 +10,9 @@
 import { Checker, Issue, Raw, blocksOf, isObject, show } from "./check";
 import { MAC, isCidr, isHostname, isIPv4, isIPv6, parseHostPort } from "./ip";
 
+// The checks here follow the parser of network-flow (packages/shared/src/docs-frontmatter.ts): a block it refuses is
+// missing there as a whole, so it must not pass here.
+
 export const NETWORK_KINDS = ["app", "machine", "device", "cluster", "subnet", "site", "rack", "zigbee"] as const;
 export type NetworkKind = (typeof NETWORK_KINDS)[number];
 
@@ -179,7 +182,19 @@ const SCHEMA4_KEYS: Partial<Record<NetworkKind, readonly string[]>> = {
 };
 const HOST_PORT_MSG = "erwartet adresse:port, z. B. 10.20.0.50:443 (IPv6 in eckigen Klammern)";
 
+/** The app network-flow makes of `web-interface`; no app block may take its name. */
+const WEB_INTERFACE = "Weboberfläche";
+/** A target's host name: letters, digits and hyphens, unlike the looser {@link isHostname}. */
+const TARGET_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;
+/** `/` or segments without spaces, `?` or `#`, none empty, no `/` at the end. */
+const PATH = /^\/(?:[^\s/?#]+(?:\/[^\s/?#]+)*)?$/;
+
 export function parseNetwork(value: unknown): ParsedResource[] {
+	if (value === null) {
+		const issues: Issue[] = [];
+		new Checker(issues, "network-flow").error("", "der Schlüssel hat keinen Wert; erwartet einen Block oder eine Liste von Blöcken");
+		return [{ index: 0, field: "network-flow", res: {}, issues }];
+	}
 	return blocksOf(value, "network-flow").map(({ raw, field, index }) => {
 		const issues: Issue[] = [];
 		const res = validateResource(raw, new Checker(issues, field));
@@ -328,6 +343,8 @@ function ieee(raw: Raw, c: Checker): string | undefined {
 }
 
 function validateApp(raw: Raw, c: Checker, res: NetworkResource, schema: number): void {
+	if (res.name?.trim() === WEB_INTERFACE)
+		c.error("name", "die Weboberfläche eines Geräts oder einer Maschine gehört in das Feld web-interface ihres Blocks");
 	const runsOn = raw["runs-on"];
 	if (runsOn === undefined || runsOn === null) c.missing("runs-on");
 	else if (typeof runsOn === "string") {
@@ -360,8 +377,8 @@ function validateApp(raw: Raw, c: Checker, res: NetworkResource, schema: number)
 			let path: string | undefined;
 			if (schema >= 2) {
 				path = hc.str(h, "path");
-				if (path !== undefined && (!path.startsWith("/") || (path.length > 1 && path.endsWith("/")))) {
-					hc.error("path", `${show(path)}: beginnt mit /, endet nicht mit / (z. B. /figures)`);
+				if (path !== undefined && !PATH.test(path)) {
+					hc.error("path", `${show(path)}: beginnt mit /, endet nicht mit /, ohne Leerzeichen, ?, # und // (z. B. /figures)`);
 					path = undefined;
 				}
 			}
@@ -388,8 +405,23 @@ function validateApp(raw: Raw, c: Checker, res: NetworkResource, schema: number)
 function hostPort(obj: Raw, key: string, c: Checker, required = false): string | undefined {
 	const v = c.str(obj, key, { required });
 	if (v === undefined) return undefined;
-	if (!parseHostPort(v)) c.error(key, `${show(v)}: ${HOST_PORT_MSG}`);
+	const host = parseHostPort(v.trim())?.host;
+	const valid = host !== undefined && (isIPv6(host) || (/^[\d.]+$/.test(host) ? isIPv4(host) : TARGET_NAME.test(host)));
+	if (!valid) c.error(key, `${show(v)}: ${HOST_PORT_MSG}`);
 	return v;
+}
+
+/** The name or number of a connector, as text. */
+function portName(raw: Raw, c: Checker): string | undefined {
+	const v = raw.port;
+	if (v === undefined || v === null) c.missing("port");
+	else if (typeof v === "string") {
+		if (v.trim()) return v;
+		c.error("port", "darf nicht leer sein");
+	} else if (typeof v !== "number") c.wrongType("port", "Text oder Zahl", v);
+	else if (Number.isInteger(v) && v >= 0) return String(v);
+	else c.error("port", `${v} ist kein Anschluss; als Zahl nur ganz und nicht negativ`);
+	return undefined;
 }
 
 function addresses(raw: Raw, c: Checker, schema: number): Address[] | undefined {
@@ -447,10 +479,7 @@ function switchPorts(raw: Raw, c: Checker): SwitchPort[] | undefined {
 		const pc = c.child(`ports[${i}]`);
 		if (!isObject(x)) return pc.wrongType("", "ein Objekt", x);
 		pc.unknownKeys(x, ["port", "pvid", "vlans"]);
-		let port: string | undefined;
-		if (x.port === undefined || x.port === null) pc.missing("port");
-		else if (typeof x.port === "string" || typeof x.port === "number") port = String(x.port);
-		else pc.wrongType("port", "Text oder Zahl", x.port);
+		const port = portName(x, pc);
 		const pvid = pc.int(x, "pvid", { min: 1, max: 4094 });
 		let untagged: number[] | undefined;
 		let tagged: number[] | undefined;
@@ -499,13 +528,16 @@ function connections(raw: Raw, c: Checker): Connection[] | undefined {
 		const cc = c.child(`connections[${i}]`);
 		if (!isObject(x)) return cc.wrongType("", "ein Objekt", x);
 		cc.unknownKeys(x, ["port", "to", "kind"]);
-		let port: string | undefined;
-		if (x.port === undefined || x.port === null) cc.missing("port");
-		else if (typeof x.port === "string" || typeof x.port === "number") port = String(x.port);
-		else cc.wrongType("port", "Text oder Zahl", x.port);
+		const port = portName(x, cc);
 		const to = cc.str(x, "to", { required: true });
 		const kind = cc.str(x, "kind", { required: true, oneOf: CONNECTION_KINDS });
-		if (to && kind !== "vpn" && !to.includes(":")) cc.error("to", `${show(to)}: erwartet name:port der Gegenstelle`);
+		if (to) {
+			const colon = to.indexOf(":");
+			const name = colon < 0 ? to : to.slice(0, colon);
+			const end = colon < 0 ? undefined : to.slice(colon + 1);
+			if (!name.trim() || end?.trim() === "" || (end === undefined && kind !== "vpn"))
+				cc.error("to", `${show(to)}: erwartet name:port der Gegenstelle`);
+		}
 		out.push({ port, to, kind });
 	});
 	return out;
@@ -581,9 +613,7 @@ function lbIps(raw: Raw, c: Checker): LbIp[] | undefined {
 		lc.unknownKeys(x, ["ip", "services"]);
 		const ip = lc.str(x, "ip", { required: true });
 		if (ip && !isIPv4(ip) && !isIPv6(ip)) lc.error("ip", `${show(ip)} ist keine IP-Adresse`);
-		let services: string[] | undefined;
-		if (typeof x.services === "string") services = [x.services];
-		else if (x.services !== undefined) services = lc.strList(x, "services");
+		const services = x.services === undefined ? undefined : lc.strList(x, "services");
 		if (ip) out.push({ ip, services });
 	});
 	return out;
