@@ -316,3 +316,46 @@ describe("network-flow schema 5: zigbee", () => {
 		assert.deepEqual(issuesOf("{schema: 5, kind: device, name: hpe, type: switch, front: [[1, 2]], poe: [1]}"), []);
 	});
 });
+
+describe("network-flow: what network-flow refuses does not pass here", () => {
+	const app = (hostname) => `{schema: 2, kind: app, name: x, runs-on: [a], hostnames: [{name: a.b, entry: intern, target: '10.8.0.50:443', ${hostname}}]}`;
+	test("the name of the app behind web-interface", () => {
+		assert.match(find(issuesOf("{schema: 1, kind: app, name: Weboberfläche, runs-on: [a]}"), "network-flow.name").message, /web-interface/);
+	});
+	test("targets: a number that is no IPv4 address, a name with an underscore", () => {
+		const target = (value) => issuesOf(`{schema: 1, kind: machine, name: m, type: vm, web-interface: '${value}'}`);
+		for (const bad of ["10.8.0.300:443", "10.08.0.3:443", "my_host:443", "a.b.:443", "a b:443", "a:0"])
+			assert.ok(find(target(bad), "network-flow.web-interface"), bad);
+		for (const good of ["10.8.0.30:443", "my-host.axlc.de:443", "[fd00::1]:443"]) assert.deepEqual(target(good), [], good);
+	});
+	test("paths: spaces, ?, # and empty segments", () => {
+		for (const bad of ["/mit leerzeichen", "/a?b", "/a#b", "/a//b", "//", "/a/"])
+			assert.ok(find(issuesOf(app(`path: '${bad}'`)), "network-flow.hostnames[0].path"), bad);
+		for (const good of ["/", "/figures", "/a/b"]) assert.deepEqual(issuesOf(app(`path: '${good}'`)), [], good);
+	});
+	test("services of an LB IP are a list", () => {
+		const cluster = (services) => issuesOf(`{schema: 1, kind: cluster, name: k, machines: [a], lb-ips: [{ip: 10.20.0.50, services: ${services}}]}`);
+		assert.ok(find(cluster("traefik"), "network-flow.lb-ips[0].services"));
+		assert.deepEqual(cluster("[traefik]"), []);
+	});
+	test("the other end of a connection has a name and a port, a VPN at least a name", () => {
+		const to = (value, kind = "copper") => issuesOf(`{schema: 1, kind: device, name: d, type: other, connections: [{port: 1, to: '${value}', kind: ${kind}}]}`);
+		for (const bad of ["sg300:", ":5", "sg300"]) assert.ok(find(to(bad), "network-flow.connections[0].to"), bad);
+		assert.ok(find(to("sg300:", "vpn"), "network-flow.connections[0].to"));
+		assert.deepEqual([...to("sg300:5"), ...to("sg300", "vpn")], []);
+	});
+	test("ports as numbers are whole and not negative", () => {
+		const block = (port) => issuesOf(`{schema: 3, kind: device, name: d, type: switch, ports: [{port: ${port}}], connections: [{port: ${port}, to: 'a:1', kind: copper}]}`);
+		for (const bad of ["-1", "1.5", "''"]) {
+			assert.ok(find(block(bad), "network-flow.ports[0].port"), bad);
+			assert.ok(find(block(bad), "network-flow.connections[0].port"), bad);
+		}
+		for (const good of ["0", "7", "gi7"]) assert.deepEqual(block(good), [], good);
+	});
+	test("the key without a value; a note without the key has no block", () => {
+		assert.deepEqual(parseNetwork(undefined), []);
+		const [p, ...more] = parseNetwork(null);
+		assert.match(p.issues[0].message, /keinen Wert/);
+		assert.deepEqual(more, []);
+	});
+});

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { Element } from "./stubs/dom.mjs";
 import { loadSource } from "./vault.mjs";
 
-const { buildIndex, monitoringOptions, noteRef, renderMonitoring, renderNoteCard } = await loadSource("./src/core", "./src/render/monitoring", "./src/render/card", "./src/render/options");
+const { buildIndex, monitoringOptions, noteRef, renderMonitoring, renderNoteCard, SIDE_CARD } = await loadSource("./src/core", "./src/render/monitoring", "./src/render/card", "./src/render/options");
 const env = { now: 0, displayTz: "Europe/Berlin", link: (parent, target, text) => void parent.append(text ?? target.name), bindOpen() {}, icon() {} };
 
 const app = (name) => ({ schema: 1, name, what: "Text", platform: "k3s" });
@@ -126,6 +126,22 @@ describe("note cards", () => {
 		// A check without a level never reports.
 		assert.equal(card("docs/apps-alt/alt").Meldeweg, "warnung Mail");
 		assert.equal(card("docs/apps/db").Störungsfälle, "Datenbank aus", "named by the case and by its rule, listed once");
+	});
+
+	test("position side: monitoring stands in the card at the top, not again beside the backups", () => {
+		const backup = { schema: 1, id: "db-sicherung", type: "backup", system: "restic", schedule: { times: ["02:00"] }, tz: "Europe/Berlin" };
+		const notes = { ...NOTES, "docs/apps/db": { ...NOTES["docs/apps/db"], backup } };
+		const all = index(notes);
+		const render = (opts) => {
+			const page = new Element("div");
+			renderNoteCard(page, { note: noteRef("docs/apps/db.md"), ...all.byNote.get("docs/apps/db.md") }, all, env, opts);
+			return page.textContent;
+		};
+		const [top, side] = [render({ backup: false, tasks: false }), render(SIDE_CARD)];
+		assert.match(top, /Überwachung/);
+		assert.doesNotMatch(top, /db-sicherung/);
+		assert.match(side, /db-sicherung/);
+		assert.doesNotMatch(side, /Überwachung/);
 	});
 
 	test("case: its checks with their component, and how it is reported", () => {

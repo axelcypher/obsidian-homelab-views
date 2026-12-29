@@ -46,7 +46,8 @@ export class HomelabStore extends Events {
 		if (!hasHomelabData(fm) || !fm) return "";
 		return JSON.stringify([
 			fm[BACKUP_KEY] ?? null,
-			fm[NETWORK_KEY] ?? null,
+			// Without a value the key is an error, unlike a note without it.
+			fm[NETWORK_KEY] === undefined ? "" : fm[NETWORK_KEY],
 			fm[TASKS_KEY] ?? null,
 			fm[APP_KEY] ?? null,
 			fm[ENERGY_KEY] ?? null,

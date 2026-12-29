@@ -18,7 +18,7 @@
 import { App, MarkdownView, Platform, TFile } from "obsidian";
 import { hasHomelabData, isPrivatePath, noteRef } from "./model/index";
 import { el } from "./render/dom";
-import { hasMainSections, hasScheduleSections, renderNoteCard } from "./render/card";
+import { SIDE_CARD, hasMainSections, hasScheduleSections, renderNoteCard } from "./render/card";
 import { ALBUM_KEY, AlbumTrack, PERSONA_KEY, ParsedAlbum, ParsedPersona, findCodeBlocks, parseAlbum, parsePersona } from "./model/song";
 import { PersonaMode, renderAlbum, renderPersona, renderSongCard } from "./render/song";
 import { SONG_KEY, parseSongCard } from "./model/songcard";
@@ -310,13 +310,7 @@ export class CardInjector {
 					if (!col.firstChild) col.remove();
 					return;
 				}
-				renderNoteCard(col, cardData, index, this.plugin.env(cardData.note.path), {
-					app: false,
-					energy: false,
-					network: false,
-					ha: false,
-					compact: true,
-				});
+				renderNoteCard(col, cardData, index, this.plugin.env(cardData.note.path), SIDE_CARD);
 				if (!col.firstChild) col.remove();
 			});
 			// The inline suno block steps back to a hint while its card stands at the side.

@@ -52,7 +52,12 @@ describe("app profile (schema 1)", () => {
 		assert.match(find(issuesOf(`${base}, deploy: {komodo: a, argocd: b}}`), "app.deploy").message, /genau einer/);
 		assert.match(find(issuesOf(`${base}, repo: /apps/docker/a}`), "app.repo").message, /Pfad im Repo/);
 		assert.match(find(issuesOf(`${base}, secrets: [{path: kv/x, values: {A: 1}}]}`), "app.secrets[0].values").message, /nie in die Doku/);
-		assert.equal(find(issuesOf(`${base}, secrets: [{path: kv/data/x}]}`), "app.secrets[0].path").severity, "warning");
+		for (const path of ["kv/data/x", "apps/data/server/immich/oauth"]) {
+			const issue = find(issuesOf(`${base}, secrets: [{path: ${path}}]}`), "app.secrets[0].path");
+			assert.equal(issue.severity, "warning", path);
+			assert.match(issue.message, /apps\/server\/immich\/oauth/);
+		}
+		assert.deepEqual(issuesOf(`${base}, secrets: [{path: apps/server/immich/oauth}]}`), []);
 	});
 	test("update without latest and latest without checked are warnings", () => {
 		const issues = issuesOf("{schema: 1, name: a, what: b, platform: docker, versions: [{name: x, version: 1, update: major}, {name: y, version: 2, latest: 3}]}");
