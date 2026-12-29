@@ -172,7 +172,7 @@ export function validateAppBlock(raw: unknown, c: Checker): AppBlock {
 			if (!isObject(s)) return sc.wrongType("", "ein Objekt", s);
 			sc.unknownKeys(s, ["path", "keys", "from"], { values: "Werte gehören nie in die Doku, nur die Namen unter keys" });
 			const path = sc.str(s, "path", { required: true });
-			if (path && /^kv\/data\//.test(path)) sc.warn("path", "ohne „data/“ schreiben, z. B. kv/docker-secrets/immich");
+			if (path && /^(kv|apps)\/data\//.test(path)) sc.warn("path", "ohne „data/“ schreiben, z. B. apps/server/immich/oauth");
 			const keys = sc.strList(s, "keys");
 			const from = sc.str(s, "from");
 			if (path) block.secrets?.push({ path, ...(keys?.length ? { keys } : {}), ...(from ? { from } : {}) });
