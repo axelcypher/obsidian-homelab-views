@@ -5,6 +5,8 @@ The section of a version is the text of its GitHub release.
 
 ## [Unreleased]
 
+## [1.33.1] - 2026-12-29
+
 ### Changed
 
 - The `network-flow` check refuses what network-flow itself refuses: the app name `Weboberfläche`, invalid targets and paths, `services` as text, connections without a port, negative or fractional ports and a key without a value.
